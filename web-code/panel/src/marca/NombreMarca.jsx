@@ -22,8 +22,8 @@ export const DECORACIONES = {
 const esMarca = (c) => /\p{M}/u.test(c);
 
 /** "KEMMA ST̅O̅R̅E̅" → [{ t: 'KEMMA S', deco: '' }, { t: 'TORE', deco: 'overline' }] */
-export function trozos(texto = '') {
-  const c = Array.from(texto); const res = [];
+export function trozos(texto) {
+  const c = Array.from(texto ?? ''); const res = [];
   for (let i = 0; i < c.length;) {
     let letra = c[i]; i += 1; const decos = new Set();
     while (i < c.length && esMarca(c[i])) { if (DECORACIONES[c[i]]) decos.add(DECORACIONES[c[i]]); else letra += c[i]; i += 1; }
@@ -36,7 +36,7 @@ export function trozos(texto = '') {
 }
 
 /** El nombre sin decoraciones (para la pestaña del navegador y lugares sin estilo) */
-export const nombrePlano = (texto = '') => Array.from(texto).filter((c) => !DECORACIONES[c]).join('');
+export const nombrePlano = (texto) => Array.from(texto ?? '').filter((c) => !DECORACIONES[c]).join('');
 
 /** Pone o quita una decoración a un pedazo de texto: decorar('TORE', '̅') → 'T̅O̅R̅E̅' */
 export function decorar(texto, marca) {

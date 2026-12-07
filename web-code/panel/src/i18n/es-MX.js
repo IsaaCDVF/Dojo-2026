@@ -77,7 +77,7 @@ export default {
     letra: 'Tamaño de letra', letraNormal: 'Normal', letraGrande: 'Grande', letraMuyGrande: 'Muy grande',
   },
   apariencia: {
-    titulo: 'Apariencia y marca', descripcion: 'Así se ve el sistema para todos: panel, app de alumnos, recibos y credenciales.',
+    nombreFalta: 'Escribe el nombre de tu dojo', titulo: 'Apariencia y marca', descripcion: 'Así se ve el sistema para todos: panel, app de alumnos, recibos y credenciales.',
     identidad: 'Identidad', nombre: 'Nombre comercial', nombreAyuda: 'Aparece en el login, el menú, los recibos y la app',
     letraNombre: 'Letra del nombre', letraIgual: 'Igual que el sistema', decorar: 'Decorar letras:', rayaArriba: 'Raya arriba', subrayado: 'Subrayado', tachado: 'Tachado', sinDecorar: 'Quitar',
     decorarAyuda: 'Selecciona letras del nombre y elige una decoración (por ejemplo, ST̅O̅R̅E̅). Se dibuja como una línea continua.',

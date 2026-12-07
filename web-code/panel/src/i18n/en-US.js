@@ -76,7 +76,7 @@ export default {
     letra: 'Text size', letraNormal: 'Normal', letraGrande: 'Large', letraMuyGrande: 'Extra large',
   },
   apariencia: {
-    titulo: 'Branding & appearance', descripcion: 'This is how everyone sees the system: dashboard, student app, receipts and ID cards.',
+    nombreFalta: 'Enter your dojo name', titulo: 'Branding & appearance', descripcion: 'This is how everyone sees the system: dashboard, student app, receipts and ID cards.',
     identidad: 'Identity', nombre: 'Business name', nombreAyuda: 'Shown on sign-in, the menu, receipts and the app',
     letraNombre: 'Business name font', letraIgual: 'Same as the system', decorar: 'Decorate letters:', rayaArriba: 'Overline', subrayado: 'Underline', tachado: 'Strikethrough', sinDecorar: 'Clear',
     decorarAyuda: 'Select letters in the name and pick a decoration (e.g. ST̅O̅R̅E̅). It is drawn as one continuous line.',

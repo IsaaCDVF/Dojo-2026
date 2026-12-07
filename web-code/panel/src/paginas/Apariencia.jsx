@@ -38,9 +38,15 @@ export default function Apariencia() {
     return c;
   }, [f, guardada]);
   const sucio = Object.keys(cambios).length > 0;
+  const sinNombre = !String(f.nombre || '').trim();
 
-  // Vista previa en vivo en todo el panel; al salir de la pantalla sin guardar, se descarta
-  useEffect(() => { setBorrador(sucio ? cambios : null); }, [cambios, sucio, setBorrador]);
+  // Vista previa en vivo en todo el panel; al salir de la pantalla sin guardar, se descarta.
+  // Mientras el nombre está vacío (a medio escribir) se sigue viendo el nombre guardado.
+  useEffect(() => {
+    if (!sucio) { setBorrador(null); return; }
+    const { nombre, ...resto } = cambios;
+    setBorrador(nombre === null || nombre === undefined ? resto : cambios);
+  }, [cambios, sucio, setBorrador]);
   useEffect(() => () => setBorrador(null), [setBorrador]);
 
   if (!tiene('marca.editar')) return <Tarjeta><Vacio titulo={t('apariencia.titulo')} texto="Solo la dirección general puede cambiar la marca." /></Tarjeta>;
@@ -52,6 +58,7 @@ export default function Apariencia() {
   }));
 
   async function guardar() {
+    if (sinNombre) { setError({ nombre: t('apariencia.nombreFalta') }); document.getElementById('nombre-comercial')?.focus(); return; }
     setGuardando(true); setError({});
     try {
       const m = await api.put('/marca', cambios);
@@ -73,7 +80,7 @@ export default function Apariencia() {
   }
   const descartar = () => setF(Object.fromEntries(CAMPOS.map((k) => [k, guardada[k] ?? ''])));
 
-  const marcaVista = { ...guardada, ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === '' ? null : v])) };
+  const marcaVista = { ...guardada, ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === '' ? null : v])), nombre: sinNombre ? guardada.nombre : f.nombre };
   const vars = variables(marcaVista);
   const fuente = fuenteDe(marcaVista.fuente);
   const nombrePais = (c) => { try { return new Intl.DisplayNames([i18n.language], { type: 'region' }).of(c); } catch { return c; } };
@@ -88,7 +95,8 @@ export default function Apariencia() {
           <Tarjeta titulo={t('apariencia.identidad')}>
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <Campo id="nombre-comercial" etiqueta={t('apariencia.nombre')} value={f.nombre} onChange={poner('nombre')} maxLength={80} error={error.nombre} />
+                <Campo id="nombre-comercial" etiqueta={t('apariencia.nombre')} value={f.nombre} onChange={(e) => { poner('nombre')(e); if (error.nombre) setError((x) => ({ ...x, nombre: undefined })); }} maxLength={80}
+                  error={error.nombre || (sinNombre ? t('apariencia.nombreFalta') : undefined)} />
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   <span className="text-[12px] text-muted mr-1">{t('apariencia.decorar')}</span>
                   {[['\u0305', t('apariencia.rayaArriba'), { textDecorationLine: 'overline' }], ['\u0332', t('apariencia.subrayado'), { textDecorationLine: 'underline' }], ['\u0336', t('apariencia.tachado'), { textDecorationLine: 'line-through' }], [null, t('apariencia.sinDecorar'), {}]].map(([m, n, st]) => (
