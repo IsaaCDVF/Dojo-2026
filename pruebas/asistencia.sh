@@ -1,4 +1,4 @@
-pull#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Pruebas de la fase 3 · Asistencia (tableta con QR, reglas, lista del instructor e historial).
 # Uso: ./pruebas/asistencia.sh [http://localhost:8080]. Crea sus propios datos: se puede correr varias veces.
 # Crea una clase de hoy que empezó hace 10 minutos; entre 23:00 y 01:00 no se puede probar (la clase cruzaría la medianoche).
