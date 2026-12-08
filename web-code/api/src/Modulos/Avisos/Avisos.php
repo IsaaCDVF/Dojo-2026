@@ -62,6 +62,8 @@ final class Avisos
         try {
             Db::ejecutar('REPLACE INTO sistema_estado (clave, valor, actualizado) VALUES ("avisos_revision", NULL, NOW())');
             $n = ['pago_por_vencer' => 0, 'pago_vencido' => 0, 'ausencia' => 0, 'examen_autorizado' => 0];
+            // Primero los cobros automáticos con tarjeta: así no se avisa "por vencer" algo que se acaba de cobrar
+            $n['cobro_automatico'] = \Dojo\Modulos\Pagos\Pasarela\CobroAutomatico::sincronizar()['cobros'];
             self::pagos($n);
             self::ausencias($n);
             self::examenes($n);
@@ -112,6 +114,8 @@ final class Avisos
             }
             // Si ya debe algo vencido no se le manda además "por vencer" (dos mensajes el mismo día cansan; el de vencido ya dice lo que debe)
             if (!$pv || $vencidas) continue;
+            // Con cobro automático activo la mensualidad se cobra sola: no hace falta recordarle
+            if (\Dojo\Modulos\Pagos\Pasarela\CobroAutomatico::activo((int) $r['id'])) continue;
             foreach ($porVencer as $periodo => $lineas) {
                 $s = $suc($lineas);
                 $vence = min(array_column(array_filter($lineas, fn($l) => str_starts_with($l['clave'], 'mens:')), 'vence'));

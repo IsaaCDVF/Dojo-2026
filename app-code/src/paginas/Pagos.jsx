@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, CreditCard, Receipt } from 'lucide-react';
+import { CalendarClock, ChevronRight, CreditCard, Receipt } from 'lucide-react';
 import { api, formato } from '../api';
 import { Cabecera } from '../Marco';
 import { Boton, Cargando, Chip, ErrorCaja, Hoja, Tarjeta, useDatos } from '../ui';
@@ -40,6 +40,8 @@ export default function Pagos() {
           {d.adeudos.length > 0 && d.pago_en_linea !== 'apagado' && <Boton tono="oro" icono={CreditCard} className="mt-3" onClick={() => navegar('/pagar')}>Pagar en línea</Boton>}
         </Tarjeta>
 
+        {d.pago_en_linea !== 'apagado' && d.alumnos.length > 0 && <TarjetaCobroAutomatico ca={d.cobro_automatico} onClick={() => navegar('/cobro-automatico')} />}
+
         <Tarjeta>
           <h3 className="text-[19px] font-black">Mis pagos</h3>
           {!d.pagos.length && <p className="text-soft font-semibold mt-2">Aquí verás tus recibos.</p>}
@@ -48,7 +50,7 @@ export default function Pagos() {
               <li key={p.id}>
                 <button onClick={() => (p.estado === 'pendiente' && Number(p.en_linea) ? navegar(`/pago/${p.id}`) : setRecibo(p.id))} className="w-full flex items-center gap-3 py-3 text-left cursor-pointer">
                   <span className="grid place-items-center size-11 rounded-2xl bg-inset shrink-0"><Receipt className="size-5 text-action" /></span>
-                  <div className="flex-1 min-w-0"><div className="font-black">{formato.fecha(p.fecha)} · {METODO[p.metodo] || p.metodo}{p.medio === 'ticket' ? ' (OXXO)' : p.medio === 'bank_transfer' ? ' (SPEI)' : ''}</div><div className="text-[13px] text-muted font-mono font-semibold">{p.folio || 'Esperando el pago'}</div></div>
+                  <div className="flex-1 min-w-0"><div className="font-black">{formato.fecha(p.fecha)} · {p.canal === 'automatico' ? 'Cobro automático' : METODO[p.metodo] || p.metodo}{p.medio === 'ticket' ? ' (OXXO)' : p.medio === 'bank_transfer' ? ' (SPEI)' : ''}</div><div className="text-[13px] text-muted font-mono font-semibold">{p.folio || 'Esperando el pago'}</div></div>
                   <div className="text-right"><div className="font-black tabular-nums">{formato.dinero(p.total)}</div>{p.estado === 'pendiente' ? <Chip tono="oro">Pendiente</Chip> : p.estado !== 'aprobado' && <Chip tono="peligro">{p.estado === 'reembolsado' ? 'Cancelado' : p.estado}</Chip>}</div>
                   <ChevronRight className="size-5 text-muted" />
                 </button>
@@ -59,6 +61,21 @@ export default function Pagos() {
       </div>
       <Recibo id={recibo} onCerrar={() => setRecibo(null)} />
     </>
+  );
+}
+
+/** Entrada al cobro automático: invita a activarlo o dice cuándo es el próximo cobro */
+function TarjetaCobroAutomatico({ ca, onClick }) {
+  const texto = !ca ? 'Que la mensualidad se cobre sola cada mes'
+    : ca.estado === 'activo' ? `Activo · próximo cobro ${formato.fecha(ca.proximo_cobro)}`
+    : ca.estado === 'pausado' ? 'En pausa' : 'Falta autorizar tu tarjeta';
+  return (
+    <button onClick={onClick} className="w-full rounded-3xl bg-surface border-2 border-line p-4 flex items-center gap-3 text-left cursor-pointer anim-entrar">
+      <span className="grid place-items-center size-11 rounded-2xl bg-action/15 shrink-0"><CalendarClock className="size-5 text-action" /></span>
+      <div className="flex-1 min-w-0"><div className="font-black">Cobro automático</div><div className="text-[13px] text-muted font-semibold">{texto}</div></div>
+      {ca?.estado === 'activo' ? <Chip tono="ok">Activo</Chip> : ca ? <Chip tono="oro">{ca.estado === 'pausado' ? 'Pausa' : 'Pendiente'}</Chip> : null}
+      <ChevronRight className="size-5 text-muted" />
+    </button>
   );
 }
 

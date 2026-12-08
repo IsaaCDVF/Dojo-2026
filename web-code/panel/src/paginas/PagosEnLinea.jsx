@@ -99,7 +99,7 @@ export default function PagosEnLinea() {
               <ol className="text-[14px] space-y-2.5 list-decimal pl-5 text-soft">
                 <li>Entra a <a href="https://www.mercadopago.com.mx/developers/panel/app" target="_blank" rel="noreferrer" className="text-action hover:underline inline-flex items-center gap-1">Tus integraciones <ExternalLink className="size-3" /></a> con la cuenta de la empresa y crea una aplicación (tipo “Pagos online”, Checkout Pro).</li>
                 <li>En <b>Credenciales de producción</b> copia el <b>Access Token</b> y la <b>Public Key</b> y pégalos aquí.</li>
-                <li>Si el sistema ya tiene dirección con https, en <b>Webhooks</b> pega la URL de avisos, marca el evento <b>Pagos</b> y copia aquí la clave secreta.</li>
+                <li>Si el sistema ya tiene dirección con https, en <b>Webhooks</b> pega la URL de avisos, marca los eventos <b>Pagos</b> y <b>Planes y suscripciones</b> (para el cobro automático mensual) y copia aquí la clave secreta.</li>
                 <li>Toca <b>Probar conexión</b>. Para practicar sin cobrar usa primero el <b>Modo prueba</b> (o credenciales de prueba de Mercado Pago).</li>
                 <li>Cuando todo esté bien, elige <b>Cobrar con Mercado Pago</b>.</li>
               </ol>

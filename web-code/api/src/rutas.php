@@ -10,7 +10,7 @@ use Dojo\Modulos\Horarios\HorarioControlador;
 use Dojo\Modulos\Personas\AlumnoControlador;
 use Dojo\Modulos\Inscripciones\InscripcionControlador;
 use Dojo\Modulos\Pagos\CajaControlador;
-use Dojo\Modulos\Pagos\Pasarela\{PasarelaControlador, PagoEnLineaControlador, CobroQrControlador};
+use Dojo\Modulos\Pagos\Pasarela\{PasarelaControlador, PagoEnLineaControlador, CobroQrControlador, CobroAutomaticoControlador};
 use Dojo\Modulos\Examenes\ExamenControlador;
 use Dojo\Modulos\Asistencia\AsistenciaControlador;
 use Dojo\Modulos\Inicio\InicioControlador;
@@ -145,6 +145,17 @@ $router->post('/api/app/pagos-en-linea',          [PagoEnLineaControlador::class
 $router->get('/api/app/pagos-en-linea/{id}',      [PagoEnLineaControlador::class, 'ver'],       '');
 $router->post('/api/app/pagos-en-linea/{id}/prueba', [PagoEnLineaControlador::class, 'prueba'], '');
 $router->post('/api/pagos-en-linea/aviso',        [PagoEnLineaControlador::class, 'aviso'],     null);
+
+// Cobro automático mensual con tarjeta (Suscripciones de Mercado Pago)
+$router->get('/api/app/cobro-automatico',                [CobroAutomaticoControlador::class, 'verApp'],     '');
+$router->post('/api/app/cobro-automatico',               [CobroAutomaticoControlador::class, 'activar'],    '');
+$router->put('/api/app/cobro-automatico/{id}',           [CobroAutomaticoControlador::class, 'cambiarApp'], '');
+$router->get('/api/app/cobro-automatico/{id}/revisar',   [CobroAutomaticoControlador::class, 'revisarApp'], '');
+$router->post('/api/app/cobro-automatico/{id}/prueba',   [CobroAutomaticoControlador::class, 'pruebaApp'],  '');
+$router->get('/api/cobros-automaticos',                  [CobroAutomaticoControlador::class, 'listar'],     'pagos.cobrar');
+$router->get('/api/cobros-automaticos/{id}',             [CobroAutomaticoControlador::class, 'ver'],        'pagos.cobrar');
+$router->put('/api/cobros-automaticos/{id}',             [CobroAutomaticoControlador::class, 'cambiar'],    'pagos.cobrar');
+$router->post('/api/cobros-automaticos/{id}/prueba',     [CobroAutomaticoControlador::class, 'prueba'],     'pagos.cobrar');
 
 // Fase 5 · Exámenes
 $router->get('/api/examenes',                    [ExamenControlador::class, 'listar'],         'examenes.programar,examenes.validar,examenes.solicitar');

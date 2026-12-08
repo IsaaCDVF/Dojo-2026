@@ -14,6 +14,7 @@ import SinAlumnos from './paginas/SinAlumnos';
 import CrearAvatar from './paginas/CrearAvatar';
 import MiCuenta from './paginas/MiCuenta';
 import Pagar from './paginas/Pagar';
+import CobroAutomatico from './paginas/CobroAutomatico';
 import PagoEstado from './paginas/PagoEstado';
 import Avisos from './paginas/Avisos';
 
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="cuenta" element={<MiCuenta />} />
         <Route path="cuenta/:seccion" element={<MiCuenta />} />
         <Route path="pagar" element={<Pagar />} />
+        <Route path="cobro-automatico" element={<CobroAutomatico />} />
         <Route path="pago/:id" element={<PagoEstado />} />
         <Route path="avisos" element={<Avisos />} />
         <Route path="*" element={<Navigate to="/" replace />} />

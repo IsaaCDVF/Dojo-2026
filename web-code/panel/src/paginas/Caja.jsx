@@ -6,13 +6,14 @@ import { useSesion } from '../auth/Sesion';
 import { Boton, Campo, Cargando, Chip, Encabezado, ErrorCaja, FotoAlumno, Kpi, Pestanas, Selector, Tabla, Tarjeta, Vacio, useAvisos, useDatos } from '../ui';
 import Recibo, { METODOS } from './Recibo';
 import CobroQr from './CobroQr';
+import CobrosAutomaticos, { ESTADO_AUTO } from './CobrosAutomaticos';
 
 // S-04 · Caja en mostrador (fase 4): busca la cuenta, marca lo que se paga, cobra e imprime el recibo.
 // El servidor vuelve a calcular todos los montos: aquí solo se muestra lo que él responde en /caja/cotizar.
 export default function Caja() {
   const { tiene } = useSesion();
   const [params, setParams] = useSearchParams();
-  const vista = params.get('vista') === 'corte' && tiene('caja.corte') ? 'corte' : 'cobrar';
+  const vista = params.get('vista') === 'corte' && tiene('caja.corte') ? 'corte' : params.get('vista') === 'automatico' ? 'automatico' : 'cobrar';
   const [recibo, setRecibo] = useState(null);
   const [version, setVersion] = useState(0);
   const cambiar = (k, v) => setParams((p) => { const n = new URLSearchParams(p); v ? n.set(k, v) : n.delete(k); return n; });
@@ -21,10 +22,12 @@ export default function Caja() {
     <>
       <Encabezado ruta="Pagos" titulo="Caja"
         descripcion="Cobro en efectivo, transferencia o tarjeta (con un QR de Mercado Pago que la persona paga en su celular). Las mensualidades vencidas se cobran con su recargo. Lo que pagan desde la app aparece solo en el corte."
-        acciones={tiene('caja.corte') && <Pestanas valor={vista} onCambio={(v) => cambiar('vista', v === 'corte' ? 'corte' : '')}
-          opciones={[{ valor: 'cobrar', etiqueta: 'Cobrar' }, { valor: 'corte', etiqueta: 'Corte del día' }]} />} />
+        acciones={<Pestanas valor={vista} onCambio={(v) => cambiar('vista', v === 'cobrar' ? '' : v)}
+          opciones={[{ valor: 'cobrar', etiqueta: 'Cobrar' }, { valor: 'automatico', etiqueta: 'Cobro automático' }, ...(tiene('caja.corte') ? [{ valor: 'corte', etiqueta: 'Corte del día' }] : [])]} />} />
       {vista === 'corte'
         ? <Corte onRecibo={setRecibo} version={version} />
+        : vista === 'automatico'
+        ? <CobrosAutomaticos onElegir={(id) => setParams(() => new URLSearchParams({ responsable: id }))} />
         : <Cobrar responsable={params.get('responsable')} alumno={params.get('alumno')} onElegir={(id) => setParams((p) => { const n = new URLSearchParams(p); n.delete('alumno'); id ? n.set('responsable', id) : n.delete('responsable'); return n; })} onRecibo={setRecibo} version={version} />}
       {recibo && <Recibo id={recibo} onCerrar={() => setRecibo(null)} onCambio={() => setVersion((v) => v + 1)} />}
     </>
@@ -185,6 +188,7 @@ function Cobrar({ responsable, alumno, onElegir, onRecibo, version }) {
                 <span>{e.alumnos.length} alumno{e.alumnos.length !== 1 && 's'} a su cargo</span>
               </div>
             </div>
+            {e.cobro_automatico && <Chip tono={ESTADO_AUTO[e.cobro_automatico.estado][0]}><CalendarClock className="size-3" />Cobro automático · {e.cobro_automatico.estado === 'activo' ? `próximo ${formato.fecha(e.cobro_automatico.proximo_cobro)}` : ESTADO_AUTO[e.cobro_automatico.estado][1].toLowerCase()}</Chip>}
             {Number(e.saldo_favor) > 0 && <Chip tono="oro">Saldo a favor {formato.dinero(e.saldo_favor)}</Chip>}
             <Boton variante="secundario" tam="sm" icono={ArrowLeftRight} onClick={() => onElegir('')}>Otra cuenta</Boton>
           </div>
@@ -336,6 +340,7 @@ function PorCobrar({ onElegir }) {
                 <div className="flex items-center gap-2 text-[13px]">
                   <Chip tono={POR_COBRAR[c.estado][1]}>{c.estado === 'vencido' && <AlertTriangle className="size-3" />}{cuando(c)}</Chip>
                   {c.en_linea && <Chip tono="accion"><CreditCard className="size-3" />Pagando en línea</Chip>}
+                  {c.automatico && <Chip tono="ok"><CalendarClock className="size-3" />Cobro automático</Chip>}
                 </div>
                 <div className="w-28 text-right font-mono font-semibold">{formato.dinero(c.total)}</div>
                 <ChevronRight className="size-4 text-muted" />

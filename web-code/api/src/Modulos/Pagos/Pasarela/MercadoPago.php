@@ -33,6 +33,39 @@ final class MercadoPago
         return $r['results'][0] ?? null;
     }
 
+    /* ---- Suscripciones (cobro automático mensual) ---- */
+
+    /** POST /preapproval → {id, init_point, status, next_payment_date} */
+    public function crearSuscripcion(array $datos): array
+    {
+        return $this->pedir('POST', '/preapproval', $datos);
+    }
+
+    /** GET /preapproval/{id} */
+    public function suscripcion(string $id): array
+    {
+        return $this->pedir('GET', '/preapproval/' . rawurlencode($id));
+    }
+
+    /** PUT /preapproval/{id} — status (paused, authorized, cancelled) o auto_recurring.transaction_amount */
+    public function actualizarSuscripcion(string $id, array $datos): array
+    {
+        return $this->pedir('PUT', '/preapproval/' . rawurlencode($id), $datos);
+    }
+
+    /** Cuotas de una suscripción (GET /authorized_payments/search), las más recientes primero */
+    public function cuotas(string $preapprovalId): array
+    {
+        $r = $this->pedir('GET', '/authorized_payments/search?' . http_build_query(['preapproval_id' => $preapprovalId, 'sort' => 'date_created:desc', 'limit' => 20]));
+        return $r['results'] ?? [];
+    }
+
+    /** GET /authorized_payments/{id} — una cuota (lo que llega en el aviso subscription_authorized_payment) */
+    public function cuota(string $id): array
+    {
+        return $this->pedir('GET', '/authorized_payments/' . rawurlencode($id));
+    }
+
     /** GET /users/me — para probar que el Access Token sirve */
     public function cuenta(): array
     {

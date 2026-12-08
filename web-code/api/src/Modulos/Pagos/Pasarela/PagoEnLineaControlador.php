@@ -187,7 +187,12 @@ final class PagoEnLineaControlador
         if ($secreto !== null && !MercadoPago::firmaValida($_SERVER['HTTP_X_SIGNATURE'] ?? null, $_SERVER['HTTP_X_REQUEST_ID'] ?? null, $dataId, $secreto)) {
             throw new ErrorApi('Firma no válida', 401);
         }
-        if ($tipo !== 'payment' || $dataId === '' || ($cfg['modo'] ?? '') !== 'real') { Respuesta::ok(['ignorado' => true]); return; }
+        if ($dataId === '' || ($cfg['modo'] ?? '') !== 'real') { Respuesta::ok(['ignorado' => true]); return; }
+        if (in_array($tipo, ['subscription_preapproval', 'subscription_authorized_payment'], true)) {   // cobro automático
+            Respuesta::ok(['aplicado' => CobroAutomaticoControlador::aviso($tipo, $dataId, $cfg)]);
+            return;
+        }
+        if ($tipo !== 'payment') { Respuesta::ok(['ignorado' => true]); return; }
         $pago = (new MercadoPago(self::token($cfg)))->pago($dataId);
         $hecho = self::aplicar($pago, $req->ip);
         Respuesta::ok(['aplicado' => $hecho]);

@@ -21,6 +21,8 @@ final class CajaControlador
         $edo = EstadoCuenta::de($r['id'], $this->sucursalFiltro($req));
         $edo['responsable'] = $r;
         $edo['cobro_qr'] = \Dojo\Modulos\Pagos\Pasarela\PagoEnLineaControlador::modo();   // apagado | prueba | real
+        $ca = \Dojo\Modulos\Pagos\Pasarela\CobroAutomatico::deResponsable($r['id']);
+        $edo['cobro_automatico'] = $ca ? ['id' => (int) $ca['id'], 'estado' => $ca['estado'], 'monto' => $ca['monto'], 'proximo_cobro' => $ca['proximo_cobro']] : null;
         $edo['total'] = Tarifas::aPesos(array_sum(array_map(fn($l) => $l['precio'] ? Tarifas::aCentavos($l['precio']) : 0,
             array_filter($edo['adeudos'], fn($l) => $l['estado'] !== 'por_vencer'))));
         $edo['pagos'] = Db::todos(
@@ -85,7 +87,7 @@ final class CajaControlador
     public function recibo(Peticion $req): void
     {
         $p = Db::uno('SELECT p.id, p.folio, p.fecha, p.metodo, p.referencia_pasarela AS referencia, p.estado, p.sucursal_id, s.nombre AS sucursal,
-                             p.responsable_id, CONCAT(pe.nombre, " ", pe.apellido_paterno) AS responsable, IF(p.metodo = "pasarela", IF((SELECT pl.canal FROM pagos_en_linea pl WHERE pl.pago_id = p.id) = "caja", CONCAT("QR en caja · ", u.email), "App · en línea"), u.email) AS cobro
+                             p.responsable_id, CONCAT(pe.nombre, " ", pe.apellido_paterno) AS responsable, IF(p.metodo = "pasarela", CASE (SELECT pl.canal FROM pagos_en_linea pl WHERE pl.pago_id = p.id) WHEN "caja" THEN CONCAT("QR en caja · ", u.email) WHEN "automatico" THEN "Cobro automático con tarjeta" ELSE "App · en línea" END, u.email) AS cobro
                       FROM pagos p JOIN sucursales s ON s.id = p.sucursal_id LEFT JOIN responsables_pago r ON r.id = p.responsable_id
                       LEFT JOIN personas pe ON pe.id = r.persona_id LEFT JOIN usuarios u ON u.id = p.registrado_por WHERE p.id = ?', [$req->params['id']]);
         if (!$p) throw new ErrorApi('Pago no encontrado', 404);
@@ -115,7 +117,7 @@ final class CajaControlador
         $w = 'DATE(p.fecha) = ? AND p.estado IN ("aprobado", "reembolsado")'; $par = [$fecha];
         if ($s) { $w .= ' AND p.sucursal_id = ?'; $par[] = $s; }
         $pagos = Db::todos(
-            "SELECT p.id, p.folio, p.fecha, p.metodo, p.estado, s.nombre AS sucursal, IF(p.metodo = 'pasarela', IF((SELECT pl.canal FROM pagos_en_linea pl WHERE pl.pago_id = p.id) = 'caja', CONCAT('QR en caja · ', u.email), 'App · en línea'), u.email) AS cobro,
+            "SELECT p.id, p.folio, p.fecha, p.metodo, p.estado, s.nombre AS sucursal, IF(p.metodo = 'pasarela', CASE (SELECT pl.canal FROM pagos_en_linea pl WHERE pl.pago_id = p.id) WHEN 'caja' THEN CONCAT('QR en caja · ', u.email) WHEN 'automatico' THEN 'Cobro automático con tarjeta' ELSE 'App · en línea' END, u.email) AS cobro,
                     CONCAT(pe.nombre, ' ', pe.apellido_paterno) AS responsable,
                     SUM(d.monto_cobrado - d.descuento_aplicado) AS total,
                     (SELECT COALESCE(SUM(sf.monto), 0) FROM saldos_favor sf WHERE sf.aplicado_en_pago_id = p.id) AS saldo_usado
@@ -181,7 +183,8 @@ final class CajaControlador
             $filas[] = ['responsable_id' => $r['id'], 'nombre' => trim($r['nombre'] . ' ' . $r['apellido_paterno']), 'telefono' => $r['telefono'],
                         'alumnos' => array_keys($alumnos), 'total' => Tarifas::aPesos($deuda), 'vencido' => Tarifas::aPesos($vencido),
                         'estado' => $vencido ? 'vencido' : ($proxima ? 'por_vencer' : 'pendiente'),
-                        'vencido_desde' => $desde, 'vence' => $proxima, 'en_linea' => $enLinea];
+                        'vencido_desde' => $desde, 'vence' => $proxima, 'en_linea' => $enLinea,
+                        'automatico' => \Dojo\Modulos\Pagos\Pasarela\CobroAutomatico::activo($r['id'])];
         }
         $orden = ['vencido' => 0, 'por_vencer' => 1, 'pendiente' => 2];
         usort($filas, fn($a, $b) => [$orden[$a['estado']], $a['vencido_desde'] ?? $a['vence'] ?? '9', $a['nombre']] <=> [$orden[$b['estado']], $b['vencido_desde'] ?? $b['vence'] ?? '9', $b['nombre']]);
