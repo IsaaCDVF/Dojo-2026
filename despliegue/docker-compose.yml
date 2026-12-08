@@ -1,0 +1,63 @@
+# Dojo OS - despliegue desde Docker Hub (no necesita el codigo fuente, solo este archivo y su .env)
+#
+#   cp .env.ejemplo .env      (y poner las contrasenas)
+#   docker compose pull
+#   docker compose up -d
+#
+# Panel: http://localhost:8080   |   TablePlus: 127.0.0.1 : 3307
+
+name: dojo
+
+services:
+  db:
+    image: ${DOCKERHUB_USER:?Falta DOCKERHUB_USER en el archivo .env}/dojo-db:${DOJO_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?Falta DB_ROOT_PASS en el archivo .env}
+      # La base se llama "dojo" porque asi la crean las migraciones: no es una variable.
+      MYSQL_DATABASE: dojo
+      MYSQL_USER: dojo
+      MYSQL_PASSWORD: ${DB_PASS:?Falta DB_PASS en el archivo .env}
+      TZ: ${APP_TZ:-America/Mexico_City}
+    ports:
+      # Solo esa computadora puede entrar (TablePlus). Dentro de Docker la API usa db:3306.
+      - "127.0.0.1:${DB_HOST_PORT:-3307}:3306"
+    volumes:
+      - dojo_datos:/var/lib/mysql
+    healthcheck:
+      # -h 127.0.0.1 (TCP): durante la carga inicial MySQL solo acepta socket y aun no esta listo.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  api:
+    image: ${DOCKERHUB_USER}/dojo-api:${DOJO_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TZ: ${APP_TZ:-America/Mexico_City}
+      APP_TZ: ${APP_TZ:-America/Mexico_City}
+      APP_DEBUG: ${APP_DEBUG:-0}
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: dojo
+      DB_USER: dojo
+      DB_PASS: ${DB_PASS}
+    volumes:
+      - dojo_almacen:/var/www/web-code/api/almacen
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ${DOCKERHUB_USER}/dojo-web:${DOJO_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      - api
+
+volumes:
+  dojo_datos:     # base de datos MySQL
+  dojo_almacen:   # fotos de alumnos y archivos subidos

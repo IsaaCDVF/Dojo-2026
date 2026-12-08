@@ -1,0 +1,21 @@
+# Lo que NUNCA debe entrar a una imagen (el contexto de build es la raiz del repo)
+
+# Secretos
+.env
+**/.env
+
+# Datos de MySQL y archivos subidos
+database-data
+web-code/api/almacen
+
+# Dependencias y compilados (el panel se compila dentro de la imagen web)
+**/node_modules
+web-code/panel/dist
+
+# Control de versiones, documentacion y utilerias que no se usan en runtime
+.git
+.github
+docs
+pruebas
+despliegue
+*.md
