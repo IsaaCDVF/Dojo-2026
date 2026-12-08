@@ -62,15 +62,16 @@ final class EstadoCuenta
             // Un alumno de baja o suspendido ya no genera adeudos nuevos (se cobra lo pendiente antes de la baja)
             $activo = $a['estado'] === 'activo';
             if ($activo && $cInsc && !isset($pagados[$cInsc['id'] . '|'])) {
-                $adeudos[] = self::linea("insc:$aid", $aid, $nombre, $cInsc, null, $suc, 'pendiente', null);
+                $adeudos[] = self::linea("insc:$aid", $aid, $nombre, $cInsc, null, $suc, 'pendiente', null, $a['fecha_alta']);
             }
             if ($activo && $cMens) {
                 $tol = (int) (Parametros::valor('dias_tolerancia_pago', $suc) ?? 5);
-                foreach (self::periodos($a['fecha_alta'], $tol, $hoy) as [$periodo, $estado, $vence]) {
+                foreach (self::periodos($a['fecha_alta'], $tol, $hoy) as [$periodo, $estado, $vence, $cobro]) {
                     if (isset($pagados[$cMens['id'] . '|' . $periodo])) continue;
-                    $adeudos[] = self::linea("mens:$aid:$periodo", $aid, $nombre, $cMens, $periodo, $suc, $estado, $vence);
+                    // Cada mes se cobra al precio que tenía ese mes (su día de cobro); el recargo, al de su vencimiento
+                    $adeudos[] = self::linea("mens:$aid:$periodo", $aid, $nombre, $cMens, $periodo, $suc, $estado, $vence, $cobro);
                     if ($estado === 'vencida' && $cRec && !isset($pagados[$cRec['id'] . '|' . $periodo])) {
-                        $adeudos[] = self::linea("rec:$aid:$periodo", $aid, $nombre, $cRec, $periodo, $suc, 'vencida', $vence);
+                        $adeudos[] = self::linea("rec:$aid:$periodo", $aid, $nombre, $cRec, $periodo, $suc, 'vencida', $vence, $vence);
                     }
                 }
             }
@@ -113,7 +114,7 @@ final class EstadoCuenta
     /**
      * Mensualidades que le tocan a un alumno: un periodo AAAA-MM por mes desde su alta (máx. 12 hacia atrás).
      * Cobro fijo el día de su alta (tope 28, RN-34); vence en cobro + días de tolerancia.
-     * @return list<array{0: string, 1: string, 2: string}> [periodo, estado (vencida|pendiente|por_vencer), vence]
+     * @return list<array{0: string, 1: string, 2: string, 3: string}> [periodo, estado (vencida|pendiente|por_vencer), vence, cobro]
      */
     private static function periodos(string $fechaAlta, int $tolerancia, \DateTimeImmutable $hoy): array
     {
@@ -126,7 +127,7 @@ final class EstadoCuenta
         for (; $mes <= $hoy; $mes = $mes->modify('+1 month')) {
             $cobro = $mes->setDate((int) $mes->format('Y'), (int) $mes->format('m'), $dia);
             $vence = $cobro->modify("+$tolerancia days");
-            $r[] = [$mes->format('Y-m'), $hoy > $vence ? 'vencida' : ($hoy >= $cobro ? 'pendiente' : 'por_vencer'), $vence->format('Y-m-d')];
+            $r[] = [$mes->format('Y-m'), $hoy > $vence ? 'vencida' : ($hoy >= $cobro ? 'pendiente' : 'por_vencer'), $vence->format('Y-m-d'), $cobro->format('Y-m-d')];
         }
         return $r;
     }
@@ -176,10 +177,12 @@ final class EstadoCuenta
         return $m;
     }
 
-    private static function linea(string $clave, int $aid, string $nombre, array $c, ?string $periodo, int $suc, string $estado, ?string $vence): array
+    /** $fechaPrecio: de qué día es el precio (el de ese mes para un adeudo atrasado; null = hoy) */
+    private static function linea(string $clave, int $aid, string $nombre, array $c, ?string $periodo, int $suc, string $estado, ?string $vence, ?string $fechaPrecio = null): array
     {
+        $fp = $fechaPrecio !== null && $fechaPrecio < date('Y-m-d') ? substr($fechaPrecio, 0, 10) : null;
         return ['clave' => $clave, 'alumno_id' => $aid, 'alumno' => $nombre, 'concepto_id' => (int) $c['id'], 'concepto' => $c['nombre'],
-                'periodo' => $periodo, 'estado' => $estado, 'vence' => $vence, 'precio' => Tarifas::precioVigente((int) $c['id'], $suc),
+                'periodo' => $periodo, 'estado' => $estado, 'vence' => $vence, 'precio' => Tarifas::precioVigente((int) $c['id'], $suc, $fp), 'precio_fecha' => $fp,
                 'detalle' => $periodo ? self::mes($periodo) : null, 'solicitud_id' => null];
     }
 

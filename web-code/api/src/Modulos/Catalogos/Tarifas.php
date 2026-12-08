@@ -12,16 +12,23 @@ use Dojo\Nucleo\{Db, ErrorApi};
  */
 final class Tarifas
 {
-    /** Precio vigente hoy. Gana el de la sucursal sobre el global. null si no tiene precio. */
-    public static function precioVigente(int $conceptoId, ?int $sucursal): ?string
+    /**
+     * Precio vigente hoy, o el que estaba vigente en $fecha (AAAA-MM-DD): así un mes atrasado se cobra al precio de
+     * ese mes aunque después haya subido. Gana el de la sucursal sobre el global. Si en esa fecha todavía no había
+     * precio registrado (por ejemplo, alumnos dados de alta antes de capturar precios), se usa el de hoy.
+     * null si no tiene precio.
+     */
+    public static function precioVigente(int $conceptoId, ?int $sucursal, ?string $fecha = null): ?string
     {
-        $p = Db::uno(
-            'SELECT monto FROM precios
-             WHERE concepto_id = ? AND (sucursal_id IS NULL OR sucursal_id = ?)
-               AND vigente_desde <= CURDATE() AND (vigente_hasta IS NULL OR vigente_hasta > CURDATE())
-             ORDER BY (sucursal_id IS NOT NULL) DESC, vigente_desde DESC, id DESC
-             LIMIT 1',
-            [$conceptoId, $sucursal]);
+        $hoy = date('Y-m-d');
+        $f = $fecha !== null && $fecha < $hoy ? $fecha : $hoy;
+        $sql = 'SELECT monto FROM precios
+                WHERE concepto_id = ? AND (sucursal_id IS NULL OR sucursal_id = ?)
+                  AND vigente_desde <= ? AND (vigente_hasta IS NULL OR vigente_hasta > ?)
+                ORDER BY (sucursal_id IS NOT NULL) DESC, vigente_desde DESC, id DESC
+                LIMIT 1';
+        $p = Db::uno($sql, [$conceptoId, $sucursal, $f, $f]);
+        if (!$p && $f !== $hoy) $p = Db::uno($sql, [$conceptoId, $sucursal, $hoy, $hoy]);
         return $p['monto'] ?? null;
     }
 
@@ -61,7 +68,7 @@ final class Tarifas
             if ($cantidad < 1) throw new ErrorApi('La cantidad debe ser 1 o más', 422);
             $concepto = Db::uno('SELECT id, nombre FROM conceptos WHERE id = ?', [$id]);
             if (!$concepto) throw new ErrorApi("El concepto $id no existe", 404);
-            $precio = self::precioVigente($id, $sucursal);
+            $precio = self::precioVigente($id, $sucursal, $c['fecha'] ?? null);   // fecha: precio de ese mes (adeudos atrasados)
             if ($precio === null) throw new ErrorApi("{$concepto['nombre']} no tiene precio vigente", 422);
 
             $unitario = self::aCentavos($precio);
