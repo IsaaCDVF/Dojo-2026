@@ -7,13 +7,15 @@ import { Boton, Campo, Cargando, Chip, Encabezado, ErrorCaja, FotoAlumno, Kpi, P
 import Recibo, { METODOS } from './Recibo';
 import CobroQr from './CobroQr';
 import CobrosAutomaticos, { ESTADO_AUTO } from './CobrosAutomaticos';
+import Facturas from './Facturas';
 
 // S-04 · Caja en mostrador (fase 4): busca la cuenta, marca lo que se paga, cobra e imprime el recibo.
 // El servidor vuelve a calcular todos los montos: aquí solo se muestra lo que él responde en /caja/cotizar.
 export default function Caja() {
   const { tiene } = useSesion();
   const [params, setParams] = useSearchParams();
-  const vista = params.get('vista') === 'corte' && tiene('caja.corte') ? 'corte' : params.get('vista') === 'automatico' ? 'automatico' : 'cobrar';
+  const vista = params.get('vista') === 'corte' && tiene('caja.corte') ? 'corte' : params.get('vista') === 'facturas' && tiene('facturas.ver') ? 'facturas'
+    : params.get('vista') === 'automatico' ? 'automatico' : 'cobrar';
   const [recibo, setRecibo] = useState(null);
   const [version, setVersion] = useState(0);
   const cambiar = (k, v) => setParams((p) => { const n = new URLSearchParams(p); v ? n.set(k, v) : n.delete(k); return n; });
@@ -23,9 +25,11 @@ export default function Caja() {
       <Encabezado ruta="Pagos" titulo="Caja"
         descripcion="Cobro en efectivo, transferencia o tarjeta (con un QR de Mercado Pago que la persona paga en su celular). Las mensualidades vencidas se cobran con su recargo. Lo que pagan desde la app aparece solo en el corte."
         acciones={<Pestanas valor={vista} onCambio={(v) => cambiar('vista', v === 'cobrar' ? '' : v)}
-          opciones={[{ valor: 'cobrar', etiqueta: 'Cobrar' }, { valor: 'automatico', etiqueta: 'Cobro automático' }, ...(tiene('caja.corte') ? [{ valor: 'corte', etiqueta: 'Corte del día' }] : [])]} />} />
+          opciones={[{ valor: 'cobrar', etiqueta: 'Cobrar' }, { valor: 'automatico', etiqueta: 'Cobro automático' }, ...(tiene('facturas.ver') ? [{ valor: 'facturas', etiqueta: 'Facturas' }] : []), ...(tiene('caja.corte') ? [{ valor: 'corte', etiqueta: 'Corte del día' }] : [])]} />} />
       {vista === 'corte'
         ? <Corte onRecibo={setRecibo} version={version} />
+        : vista === 'facturas'
+        ? <Facturas onRecibo={setRecibo} key={version} />
         : vista === 'automatico'
         ? <CobrosAutomaticos onElegir={(id) => setParams(() => new URLSearchParams({ responsable: id }))} />
         : <Cobrar responsable={params.get('responsable')} alumno={params.get('alumno')} onElegir={(id) => setParams((p) => { const n = new URLSearchParams(p); n.delete('alumno'); id ? n.set('responsable', id) : n.delete('responsable'); return n; })} onRecibo={setRecibo} version={version} />}

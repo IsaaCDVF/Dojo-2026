@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Ban, Printer } from 'lucide-react';
 import { api, formato } from '../api';
 import { useSesion } from '../auth/Sesion';
+import FacturaPago from './FacturaPago';
 import { AreaTexto, Boton, Cargando, Chip, ErrorCaja, MarcaImpresa, Modal, useAvisos, useDatos } from '../ui';
 
 export const METODOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', pasarela: 'En línea', saldo_favor: 'Saldo a favor' };
@@ -74,6 +75,7 @@ export default function Recibo({ id, onCerrar, onCambio }) {
             {p.estado !== 'aprobado' && <div className="mt-3 text-center font-semibold text-red-700 uppercase tracking-wider">Cancelado</div>}
           </div>
           {p.estado !== 'aprobado' && <div className="mt-3"><Chip tono="peligro">Este pago se canceló</Chip></div>}
+          {p.estado === 'aprobado' && !cancelando && tiene('facturas.ver') && <FacturaPago pagoId={id} onCambio={onCambio} />}
           {cancelando && (
             <div className="mt-4 space-y-3 anim-entrar">
               <AreaTexto etiqueta="¿Por qué se cancela?" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se cobró a la familia equivocada" autoFocus />

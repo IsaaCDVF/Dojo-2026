@@ -232,6 +232,29 @@ El responsable lo activa en la app (Pagos → Cobro automático): autoriza su ta
 
 Reglas: monto = suma de la mensualidad vigente de cada alumno activo; día de cobro = el de su fecha de alta (máximo 28); si debe el mes en curso, el primer cobro es hoy. Cada cuota aprobada se convierte en un pago `pasarela` con folio y `pagos_en_linea.canal = automatico`: paga la mensualidad más vieja pendiente de cada alumno (o adelanta el mes siguiente si está al corriente); lo que sobre queda como saldo a favor; los recargos no se cobran solos. La revisión de cada hora (junto con los avisos) consulta a Mercado Pago (por si el aviso no llegó), ajusta el monto si cambió el precio o los hijos (`PUT /preapproval`) y cancela la suscripción si ya no hay alumnos activos. En modo prueba, el día de cobro simula un cobro aprobado. Mercado Pago reintenta un cobro rechazado y cancela la suscripción tras 3 rechazos (en prueba también). Con cobro automático activo no se manda el aviso de "pago por vencer". El webhook `/pagos-en-linea/aviso` acepta además `subscription_preapproval` y `subscription_authorized_payment` (en Mercado Pago marcar "Planes y suscripciones"). `GET /caja/estado-cuenta/{id}` trae `cobro_automatico`, `/caja/por-cobrar` marca `automatico` y `GET /app/familia` trae `cobro_automatico` y el `canal` de cada pago.
 
+## Endpoints · Facturación electrónica (CFDI 4.0 con Facturama)
+
+Clases `Facturacion\Cfdi` (reglas), `Facturacion\Facturama` (cliente de la API Multiemisor: `POST /api-lite/4/cfdis`, `GET /api/Cfdi/{pdf|xml}/issuedLite/{id}`, `DELETE /api-lite/cfdis/{id}?motive=`, `POST /api-lite/csds`). Tablas: `facturacion_config` (una fila), `emisores_fiscales` (RFC que factura: uno general y, si hace falta, uno por sucursal), `perfiles_fiscales` (datos fiscales de cada responsable) y `facturas` (copia de lo timbrado + XML). Modos: `apagado`, `prueba` (todo simulado aquí, XML y hoja "sin validez fiscal"), `sandbox` (Facturama de pruebas) y `real`.
+
+| Método | Ruta | Permiso | Qué hace |
+|---|---|---|---|
+| GET | /facturacion | facturacion.configurar | Modo, usuario de Facturama (`tiene_password`, nunca la contraseña), serie, IVA, clave SAT por omisión, plazo, `permitir_app`, `emisores`, `conceptos` (con `clave_sat`/`unidad_sat`), `regimenes`, facturas del mes |
+| PUT | /facturacion | facturacion.configurar | `{modo?, usuario?, password?, serie?, iva?: incluido\|no_objeto, clave_sat?, permitir_app?, plazo_dias?, conceptos?: [{id, clave_sat, unidad_sat}]}`. Sandbox/real piden usuario y contraseña; cualquier modo distinto de apagado pide un RFC activo |
+| POST | /facturacion/probar | facturacion.configurar | Entra a Facturama (sandbox o real) y marca qué RFC ya tienen sello digital |
+| POST/PUT | /facturacion/emisores(/{id}) | facturacion.configurar | `{sucursal_id (null = todas), rfc, razon_social, regimen_fiscal, cp_expedicion, activo?}` |
+| POST | /facturacion/emisores/{id}/csd | facturacion.configurar | `{cer, key (base64), password}` → directo a Facturama; no se guarda en el sistema. Solo sandbox/real |
+| GET | /facturas | facturas.ver | `?desde&hasta&estado=vigentes\|canceladas&sucursal_id&q` (RFC, nombre, recibo o UUID) → `{modo, resumen, facturas}` |
+| GET | /facturas/pago/{id} | facturas.ver | Si ese recibo se puede facturar (`facturable`, `motivo`), vista previa (subtotal, IVA, total, conceptos), su `factura` y el `perfil` fiscal guardado |
+| POST | /facturas | facturas.emitir | `{pago_id, rfc, razon_social, regimen_fiscal, cp_fiscal, uso_cfdi, email?}` → 201 timbrada. Guarda los datos fiscales del responsable |
+| GET | /facturas/{id}/{pdf\|xml} | facturas.ver | `{nombre, tipo, base64}`. En modo prueba el "pdf" es una hoja HTML |
+| POST | /facturas/{id}/cancelar | facturas.cancelar | `{motivo: 02\|03}`. En sandbox/real puede quedar `cancelando` (el SAT espera al receptor) |
+| GET | /app/facturas | (sesión, responsable) | Sus pagos de los últimos 3 meses con su factura o si se puede pedir, sus datos fiscales y los catálogos |
+| POST | /app/facturas | (sesión, dueño del pago) | Igual que `POST /facturas`; 409 si el dojo apagó `permitir_app` |
+| PUT | /app/datos-fiscales | (sesión) | Guarda sus datos fiscales sin facturar |
+| GET | /app/facturas/{id}/{pdf\|xml} | (sesión, dueño) | Descarga |
+
+Reglas: una factura vigente por pago (cancelada → se puede volver a facturar, con el folio siguiente). Solo pagos aprobados, no pagados con saldo a favor, dentro de `plazo_dias`. Conceptos = líneas del recibo al precio cobrado (sin las de 100 % de descuento); con IVA incluido el total no cambia y se desglosa base + 16 % por concepto. Forma de pago: efectivo 01, transferencia 03, Mercado Pago según el medio (04 crédito, 28 débito, 01 OXXO, 03 SPEI, 31 otro). Validaciones: RFC, régimen según persona o empresa, uso (G03/G01 no van con régimen 605/616: S01), C.P. de 5 dígitos, sin "S.A. de C.V.", sin público en general. Un pago con factura vigente no se puede cancelar en caja (primero la factura).
+
 ## Endpoints · Avisos automáticos (WhatsApp en 1 toque y notificaciones en la app)
 
 `Avisos::revisar()` arma los avisos y los guarda en `notificaciones` (una fila por canal). Cada uno lleva una `clave` única (`vc:{responsable}:{mes más viejo}`, `pv:{responsable}:{mes}:{días}`, `au:{alumno}:{última fecha}:{persona}`, `ex:{solicitud}:{persona}`), así nunca se repite. Eventos: `pago_por_vencer` (`dias_aviso_pago`), `pago_vencido`, `ausencia` (`dias_sin_asistir`; cuenta desde la última asistencia o desde la inscripción) y `examen_autorizado`. Canal `app`: solo si la persona tiene cuenta (va a la campanita y por Web Push si hay celular suscrito). Canal `whatsapp`: solo si tiene teléfono; lo manda recepción. Las ausencias y exámenes también le llegan al alumno en su app.

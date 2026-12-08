@@ -10,6 +10,7 @@ use Dojo\Modulos\Horarios\HorarioControlador;
 use Dojo\Modulos\Personas\AlumnoControlador;
 use Dojo\Modulos\Inscripciones\InscripcionControlador;
 use Dojo\Modulos\Pagos\CajaControlador;
+use Dojo\Modulos\Facturacion\{FacturacionControlador, FacturasControlador};
 use Dojo\Modulos\Pagos\Pasarela\{PasarelaControlador, PagoEnLineaControlador, CobroQrControlador, CobroAutomaticoControlador};
 use Dojo\Modulos\Examenes\ExamenControlador;
 use Dojo\Modulos\Asistencia\AsistenciaControlador;
@@ -141,6 +142,23 @@ $router->get('/api/caja/corte',                  [CajaControlador::class, 'corte
 $router->get('/api/pasarela',                     [PasarelaControlador::class, 'ver'],          'pasarela.configurar');
 $router->put('/api/pasarela',                     [PasarelaControlador::class, 'guardar'],      'pasarela.configurar');
 $router->post('/api/pasarela/probar',             [PasarelaControlador::class, 'probar'],       'pasarela.configurar');
+
+// Facturación electrónica (CFDI 4.0 con Facturama)
+$router->get('/api/facturacion',                          [FacturacionControlador::class, 'ver'],          'facturacion.configurar');
+$router->put('/api/facturacion',                          [FacturacionControlador::class, 'guardar'],      'facturacion.configurar');
+$router->post('/api/facturacion/probar',                  [FacturacionControlador::class, 'probar'],       'facturacion.configurar');
+$router->post('/api/facturacion/emisores',                [FacturacionControlador::class, 'crearEmisor'],  'facturacion.configurar');
+$router->put('/api/facturacion/emisores/{id}',            [FacturacionControlador::class, 'editarEmisor'], 'facturacion.configurar');
+$router->post('/api/facturacion/emisores/{id}/csd',       [FacturacionControlador::class, 'subirCsd'],     'facturacion.configurar');
+$router->get('/api/facturas',                             [FacturasControlador::class, 'listar'],          'facturas.ver');
+$router->post('/api/facturas',                            [FacturasControlador::class, 'emitir'],          'facturas.emitir');
+$router->get('/api/facturas/pago/{id}',                   [FacturasControlador::class, 'dePago'],          'facturas.ver');
+$router->get('/api/facturas/{id}/{formato:texto}',        [FacturasControlador::class, 'documento'],       'facturas.ver');
+$router->post('/api/facturas/{id}/cancelar',              [FacturasControlador::class, 'cancelar'],        'facturas.cancelar');
+$router->get('/api/app/facturas',                         [FacturasControlador::class, 'verApp'],          '');
+$router->post('/api/app/facturas',                        [FacturasControlador::class, 'emitirApp'],       '');
+$router->put('/api/app/datos-fiscales',                   [FacturasControlador::class, 'guardarPerfilApp'],'');
+$router->get('/api/app/facturas/{id}/{formato:texto}',    [FacturasControlador::class, 'documentoApp'],    '');
 $router->post('/api/app/pagos-en-linea',          [PagoEnLineaControlador::class, 'crear'],     '');
 $router->get('/api/app/pagos-en-linea/{id}',      [PagoEnLineaControlador::class, 'ver'],       '');
 $router->post('/api/app/pagos-en-linea/{id}/prueba', [PagoEnLineaControlador::class, 'prueba'], '');
