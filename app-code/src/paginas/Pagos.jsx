@@ -4,6 +4,7 @@ import { CalendarClock, ChevronRight, CreditCard, Receipt } from 'lucide-react';
 import { api, formato } from '../api';
 import { Cabecera } from '../Marco';
 import { Boton, Cargando, Chip, ErrorCaja, Hoja, Tarjeta, useDatos } from '../ui';
+import FacturaApp from './FacturaApp';
 
 // Pagos: lo pendiente, desglosado por alumno, y el historial con su recibo.
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia', pasarela: 'En línea', saldo_favor: 'Saldo a favor' };
@@ -104,6 +105,7 @@ function Recibo({ id, onCerrar }) {
             {Number(r.saldo_usado) > 0 && <div className="flex justify-between font-bold opacity-70"><span>Saldo a favor usado</span><span>−{formato.dinero(r.saldo_usado)}</span></div>}
             <div className="flex justify-between text-[20px] font-black"><span>Pagado · {METODO[r.metodo] || r.metodo}</span><span>{formato.dinero(r.pagado)}</span></div>
           </div>
+          {r.estado === 'aprobado' && <FacturaApp pagoId={id} />}
         </div>
       )}
     </Hoja>

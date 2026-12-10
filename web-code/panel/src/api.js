@@ -91,3 +91,13 @@ export async function imagenProtegida(ruta) {
 
 export const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const nombreCompleto = (p) => [p?.nombre, p?.apellido_paterno, p?.apellido_materno].filter(Boolean).join(' ');
+
+/** Abre o descarga un archivo que la API manda como {nombre, tipo, base64} (PDF y HTML se abren; XML se descarga) */
+export function abrirArchivo(a, descargar = a.tipo === 'application/xml') {
+  const bin = atob(a.base64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: a.tipo + (a.tipo.startsWith('text/') ? ';charset=utf-8' : '') }));
+  if (descargar) { const l = document.createElement('a'); l.href = url; l.download = a.nombre; document.body.appendChild(l); l.click(); l.remove(); }
+  else window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

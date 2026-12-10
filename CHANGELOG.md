@@ -8,6 +8,12 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 ## [Sin publicar]
 
 ### Agregado
+- **Facturación electrónica (CFDI 4.0)** con Facturama (API Multiemisor). Configuración → Facturación: modo (apagado, prueba, sandbox de Facturama o de verdad), cuenta de Facturama (contraseña cifrada), RFC que factura (uno general y, si hace falta, uno por sucursal), subir su sello digital (va directo a Facturama, no se guarda), serie, IVA incluido o no objeto, clave del SAT por concepto y plazo para facturar. En caja, el recibo tiene **Facturar** (con los datos de la constancia del cliente, que se guardan para la próxima), PDF, XML y cancelar con motivo del SAT. Pestaña **Caja → Facturas** con filtros y búsqueda por RFC, nombre, recibo o UUID. En la app, el recibo de cada pago tiene **Pedir factura** y su descarga. Modo prueba: factura simulada con XML y hoja "sin validez fiscal", sin PAC ni SAT. — Kevin
+- `pruebas/facturas.sh` (104). — Kevin
+
+### Cambiado
+- **Los adeudos atrasados se cobran al precio que tenían en su mes.** La mensualidad, al precio vigente en su día de cobro; el recargo, al de su vencimiento; la inscripción, al de la fecha de alta. Si en esa fecha todavía no había precio capturado, se usa el de hoy. Lo que se cobra en caja, en la app, con QR y con el cobro automático, y los totales de adeudo en reportes y avisos, siguen esta misma regla. El estado de cuenta trae `precio_fecha` en cada línea (null = precio de hoy). — Kevin
+- Un pago con factura vigente ya no se puede cancelar en caja: primero se cancela la factura. — Kevin
 - **Cobro automático con tarjeta** (Suscripciones de Mercado Pago): en la app, Pagos → Cobro automático, el papá ve cuánto se le cobraría cada mes (la mensualidad de cada hijo activo), escribe el correo de su cuenta de Mercado Pago y autoriza su tarjeta allá (nunca se guarda en el sistema). Cada mes se cobra solo y entra como pago normal con folio, recibo y en el corte ("Cobro automático con tarjeta"). Lo puede pausar, reanudar o cancelar. Si cambia el precio o se da de baja un hijo, el monto se ajusta solo; sin alumnos activos se cancela. A quien lo tiene activo ya no se le manda "pago por vencer". En modo prueba se simula todo (autorizar, cobro aprobado o rechazado) sin tarjeta. — Kevin
 - Caja → pestaña **Cobro automático** (recepción y admin): quién lo tiene, cuánto se cobra al mes, próximo cobro y cómo salió el último; pausar o cancelar cuando lo piden en mostrador. La cuenta en caja y la lista "Por cobrar" lo marcan. — Kevin
 - `pruebas/cobro_automatico.sh` (80). — Kevin
@@ -107,6 +113,7 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 - Panel: las fechas sin hora (`2026-11-28`) se mostraban un día antes. — Kevin
 
 ### Base de datos
+- `019_facturacion.sql` y semilla `006_facturacion.sql`: tablas `facturacion_config` y `emisores_fiscales`; `conceptos` suma `clave_sat` y `unidad_sat`; `perfiles_fiscales` suma `email`; `facturas` suma folio, copia de los datos del cliente, totales, XML, origen y cancelación, y `pago_id` deja de ser único (para refacturar). Permisos nuevos `facturacion.configurar` y `facturas.cancelar`. Para una base que ya existe: `parches/2026-12-08_facturacion.sql` y luego `semillas/006_facturacion.sql` (**obligatorios**; se pueden correr dos veces). — Kevin
 - `018_cobro_automatico.sql`: tablas `cobros_automaticos` y `cobros_automaticos_cobros`; `pagos_en_linea.canal` suma `automatico`. Para una base que ya existe: `parches/2026-12-07_cobro_automatico.sql` (**obligatorio**; se puede correr dos veces). — Kevin
 - Semilla `005_reportes.sql`: permiso `reportes.ver` (súper admin y admin de sucursal). Para una base que ya existe: `parches/2026-11-27_reportes.sql` (**obligatorio** para ver Reportes; se puede correr dos veces). — Kevin
 - `017_historial_avisos.sql`: `notificaciones.motivo` (por qué un aviso no salió: sin_celular, ya_no_aplica, vencido, recepcion). Para una base que ya existe: `parches/2026-11-27_historial_avisos.sql` (**obligatorio**; se puede correr dos veces). — Kevin

@@ -46,7 +46,7 @@ final class Cotizador
         $sucursal = $propia ?? (int) ($alumnos[$lineas[0]['alumno_id'] ?? 0]['sucursal_id'] ?? 0);
         if (!$sucursal) $sucursal = (int) ($edo['alumnos'][0]['sucursal_id'] ?? 0);
         if (!$sucursal) throw new ErrorApi('No se pudo saber la sucursal del cobro', 422);
-        $cot = Tarifas::cotizar(array_map(fn($l) => ['concepto_id' => $l['concepto_id'], 'cantidad' => 1], $lineas), $sucursal, $codigo);
+        $cot = Tarifas::cotizar(array_map(fn($l) => ['concepto_id' => $l['concepto_id'], 'cantidad' => 1, 'fecha' => $l['precio_fecha'] ?? null], $lineas), $sucursal, $codigo);
 
         // 3. Saldo a favor
         $saldos = $usarSaldo ? $edo['saldos'] : [];

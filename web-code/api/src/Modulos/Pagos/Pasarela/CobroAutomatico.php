@@ -278,13 +278,14 @@ final class CobroAutomatico
         foreach (self::calcular($rid)['alumnos'] as $a) {
             $pend = array_values(array_filter($adeudos, fn($l) => $l['alumno_id'] === $a['id'] && str_starts_with($l['clave'], 'mens:') && empty($l['en_linea'])));
             usort($pend, fn($x, $y) => strcmp((string) $x['periodo'], (string) $y['periodo']));
-            if ($pend) { $periodo = $pend[0]['periodo']; }
+            $precio = $a['monto'];
+            if ($pend) { $periodo = $pend[0]['periodo']; $precio = $pend[0]['precio'] ?? $precio; }   // un mes atrasado, a su precio de ese mes
             else {   // al corriente: se adelanta el mes siguiente al último pagado (o al actual)
                 $ult = Db::uno('SELECT MAX(d.periodo) p FROM pago_detalles d JOIN pagos p ON p.id = d.pago_id WHERE p.estado = "aprobado" AND d.alumno_id = ? AND d.concepto_id = ?', [$a['id'], $cMens['id']])['p'] ?? null;
                 $base = max((string) $ult, date('Y-m'));
                 $periodo = (new \DateTimeImmutable("$base-01"))->modify('+1 month')->format('Y-m');
             }
-            $lineas[] = ['alumno_id' => $a['id'], 'periodo' => $periodo, 'centavos' => Tarifas::aCentavos($a['monto']), 'sucursal_id' => $a['sucursal_id']];
+            $lineas[] = ['alumno_id' => $a['id'], 'periodo' => $periodo, 'centavos' => Tarifas::aCentavos((string) $precio), 'sucursal_id' => $a['sucursal_id']];
         }
         // Si el cobro no alcanza para todos (cambió el precio y Mercado Pago aún no se entera), se pagan los que alcancen
         $usar = []; $suma = 0;

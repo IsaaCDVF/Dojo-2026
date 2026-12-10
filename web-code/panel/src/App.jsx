@@ -28,6 +28,7 @@ import CambiarContrasena from './paginas/CambiarContrasena';
 import VincularTableta from './paginas/VincularTableta';
 import Tabletas from './paginas/Tabletas';
 import PagosEnLinea from './paginas/PagosEnLinea';
+import Facturacion from './paginas/Facturacion';
 import Avisos from './paginas/Avisos';
 import Reportes from './paginas/Reportes';
 
@@ -88,6 +89,7 @@ export default function App() {
         <Route path="configuracion/personal" element={<Personal />} />
         <Route path="configuracion/tabletas" element={<Tabletas />} />
         <Route path="configuracion/pagos-en-linea" element={<PagosEnLinea />} />
+        <Route path="configuracion/facturacion" element={<Facturacion />} />
         <Route path="*" element={<Pronto titulo="Página no encontrada" />} />
       </Route>
     </Routes>
