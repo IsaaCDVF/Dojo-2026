@@ -81,7 +81,8 @@ INSERT INTO parametros (clave, descripcion, tipo_dato, unidad) VALUES
 
 -- Usuario inicial: cambiar la contraseña al primer inicio de sesión
 INSERT INTO personas (nombre, apellido_paterno, fecha_nacimiento) VALUES ('Administrador','General','2000-01-01');
-INSERT INTO usuarios (persona_id, email, password_hash) VALUES (LAST_INSERT_ID(), 'admin@dojoos.mx', '$2y$10$IKLlkoO0VtYbYtsUYPd.KOGsCOygwlWhgdY91MH12K83XGa5gfMKq');
+-- Súper administrador inicial. Contraseña inicial: Dojo2026! (está en el repositorio, por eso se pide cambiarla al primer ingreso)
+INSERT INTO usuarios (persona_id, email, password_hash, debe_cambiar_password) VALUES (LAST_INSERT_ID(), 'admin@dojoos.mx', '$2y$10$IKLlkoO0VtYbYtsUYPd.KOGsCOygwlWhgdY91MH12K83XGa5gfMKq', 1);
 INSERT INTO usuario_roles (usuario_id, rol_id, sucursal_id) SELECT u.id, r.id, NULL FROM usuarios u, roles r WHERE u.email='admin@dojoos.mx' AND r.nombre='super_admin';
 
 -- Valores globales iniciales (se confirman con el cliente)

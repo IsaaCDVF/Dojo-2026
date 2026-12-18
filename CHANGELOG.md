@@ -8,12 +8,14 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 ## [Sin publicar]
 
 ### Agregado
+- **Base de producción limpia.** `docs/produccion.md`: cómo levantarla, primer ingreso, cómo comprobar que no trae datos de prueba y respaldos. — Kevin
 - **Factura global al público en general.** Caja → Facturas muestra la global del mes por RFC: cuántos pagos sin factura, total e IVA, y el botón **Hacer factura global** (receptor XAXX010101000, un concepto "Venta" por recibo con su folio, InformacionGlobal mensual). Se hace **sola** el día 1 con los pagos del mes anterior (se puede apagar en Configuración → Facturación). Los pagos que ya van en la global no se facturan aparte ni se cancelan en caja; si la global se cancela, quedan libres. En modo prueba se puede hacer la del mes en curso para verla. — Kevin
 - `pruebas/factura_global.sh` (67). — Kevin
 - **Facturación electrónica (CFDI 4.0)** con Facturama (API Multiemisor). Configuración → Facturación: modo (apagado, prueba, sandbox de Facturama o de verdad), cuenta de Facturama (contraseña cifrada), RFC que factura (uno general y, si hace falta, uno por sucursal), subir su sello digital (va directo a Facturama, no se guarda), serie, IVA incluido o no objeto, clave del SAT por concepto y plazo para facturar. En caja, el recibo tiene **Facturar** (con los datos de la constancia del cliente, que se guardan para la próxima), PDF, XML y cancelar con motivo del SAT. Pestaña **Caja → Facturas** con filtros y búsqueda por RFC, nombre, recibo o UUID. En la app, el recibo de cada pago tiene **Pedir factura** y su descarga. Modo prueba: factura simulada con XML y hoja "sin validez fiscal", sin PAC ni SAT. — Kevin
 - `pruebas/facturas.sh` (104). — Kevin
 
 ### Cambiado
+- **Los datos de demostración salen de las semillas.** `semillas/002_demo.sql` pasa a `database-code/demo/001_demo.sql` (sucursales, Laura, la tableta de Centro, Karate/Jiu-Jitsu/Box, horarios y precios de ejemplo). `init.sh` la carga al final, solo si existe la carpeta y **no** existe el archivo `database-code/PRODUCCION` (git lo ignora); la imagen `dojo-db` no la copia. Taekwondo y sus grados quedan en `semillas/002_taekwondo.sql` porque la app los necesita; `003_app_demo.sql` se llama `003_app.sql`. Las pruebas siguen igual con la base de desarrollo. — Kevin
 - **Los adeudos atrasados se cobran al precio que tenían en su mes.** La mensualidad, al precio vigente en su día de cobro; el recargo, al de su vencimiento; la inscripción, al de la fecha de alta. Si en esa fecha todavía no había precio capturado, se usa el de hoy. Lo que se cobra en caja, en la app, con QR y con el cobro automático, y los totales de adeudo en reportes y avisos, siguen esta misma regla. El estado de cuenta trae `precio_fecha` en cada línea (null = precio de hoy). — Kevin
 - Un pago con factura vigente ya no se puede cancelar en caja: primero se cancela la factura. — Kevin
 - **Cobro automático con tarjeta** (Suscripciones de Mercado Pago): en la app, Pagos → Cobro automático, el papá ve cuánto se le cobraría cada mes (la mensualidad de cada hijo activo), escribe el correo de su cuenta de Mercado Pago y autoriza su tarjeta allá (nunca se guarda en el sistema). Cada mes se cobra solo y entra como pago normal con folio, recibo y en el corte ("Cobro automático con tarjeta"). Lo puede pausar, reanudar o cancelar. Si cambia el precio o se da de baja un hijo, el monto se ajusta solo; sin alumnos activos se cancela. A quien lo tiene activo ya no se le manda "pago por vencer". En modo prueba se simula todo (autorizar, cobro aprobado o rechazado) sin tarjeta. — Kevin
@@ -130,6 +132,9 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 - `008_app_movil`: tabla `activaciones`. Semilla `003_app_demo`: parámetro `dias_sesion_app`, insignias por grado y 16 accesorios de Taekwondo. Para una base que ya existe: `database-code/parches/2026-11-25_app_movil.sql`. `009_avatar_apariencia`: tabla `avatar_apariencia` (parche `2026-11-25_avatar_apariencia.sql`). — Kevin
 - Semilla demo: usuario de la tableta de Centro (`tableta.centro@dojoos.mx`). Para una base que ya existe: `database-code/parches/2026-11-24_usuario_tableta.sql`. — Kevin
 - Semilla demo: precios base de examen (450), pase de un día (150) y recargo (100). Solo aplica al crear la base desde cero. — Kevin
+
+### Seguridad
+- El súper administrador `admin@dojoos.mx` nace con `debe_cambiar_password = 1`: la contraseña inicial está en el repositorio, así que al primer ingreso se obliga a cambiarla (la base demo la deja en 0 para las pruebas). — Kevin
 
 ## [0.1.0] · 2026-11-06 · Fase 1, primera entrega
 ### Agregado

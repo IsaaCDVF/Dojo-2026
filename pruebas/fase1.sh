@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pruebas de la Fase 1 contra la API. Uso: ./pruebas/fase1.sh [http://localhost:8080]
-# Requiere la base con migraciones + semillas (001_catalogos y 002_demo).
+# Requiere la base con migraciones + semillas (001_catalogos) y los datos de demo (database-code/demo).
 API=${1:-http://localhost:8080}
 pasa=0; falla=0
 prueba() { # nombre, código esperado, método, ruta, token, cuerpo
