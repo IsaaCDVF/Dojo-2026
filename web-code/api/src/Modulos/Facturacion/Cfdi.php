@@ -38,6 +38,8 @@ final class Cfdi
         'S01' => ['Sin efectos fiscales', null],
     ];
     public const MOTIVOS = ['02' => 'Tiene errores (sin relación)', '03' => 'La operación no se llevó a cabo'];
+    /** Receptor de la factura global (regla 2.7.1.21 de la RMF) */
+    public const PUBLICO = ['rfc' => 'XAXX010101000', 'nombre' => 'PUBLICO EN GENERAL', 'regimen' => '616', 'uso' => 'S01'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
     public static function config(): array
@@ -124,6 +126,20 @@ final class Cfdi
         } catch (\Throwable) { return null; }
     }
 
+    /** Factura global vigente que ya incluye este pago */
+    public static function enGlobal(int $pagoId): ?array
+    {
+        try {
+            return Db::uno('SELECT f.* FROM factura_global_pagos g JOIN facturas f ON f.id = g.factura_id
+                            WHERE g.pago_id = ? AND f.estado IN ("timbrada","cancelando","pendiente") ORDER BY f.id DESC LIMIT 1', [$pagoId]);
+        } catch (\Throwable) { return null; }   // sin el parche 020
+    }
+
+    public static function nombreMes(string $periodo): string
+    {
+        return self::MESES[(int) substr($periodo, 5, 2)] . ' ' . substr($periodo, 0, 4);
+    }
+
     /**
      * ¿Se puede facturar este pago? null = sí; si no, el motivo en palabras.
      */
@@ -133,6 +149,7 @@ final class Cfdi
         if ($pago['estado'] !== 'aprobado') return 'Solo se facturan pagos aprobados';
         if ($pago['metodo'] === 'saldo_favor') return 'Se pagó con saldo a favor: ese dinero ya se facturó cuando entró';
         if (self::dePago((int) $pago['id'])) return 'Este pago ya tiene factura';
+        if ($g = self::enGlobal((int) $pago['id'])) return 'Este pago ya va en la factura global de ' . self::nombreMes((string) $g['periodo']) . ': ya no se puede facturar aparte';
         $limite = (new \DateTimeImmutable('today'))->modify('-' . (int) ($cfg['plazo_dias'] ?? 30) . ' days')->format('Y-m-d');
         if (substr((string) $pago['fecha'], 0, 10) < $limite) return 'Ya pasó el plazo para facturar este pago (' . (int) $cfg['plazo_dias'] . ' días)';
         return null;
@@ -227,21 +244,7 @@ final class Cfdi
         $f = Db::uno('SELECT * FROM facturas WHERE id = ?', [$id]);
 
         try {
-            if ($origen === 'prueba') {
-                $uuid = self::uuidPrueba();
-                $xml = self::xmlPrueba($f, $emisor, $conceptos, $uuid, $cfg);
-                Db::ejecutar('UPDATE facturas SET estado = "timbrada", uuid_sat = ?, xml = ?, fecha_timbrado = NOW() WHERE id = ?', [$uuid, $xml, $id]);
-            } else {
-                $pac = self::cliente($cfg);
-                $resp = $pac->emitir(self::json($f, $emisor, $conceptos, $cfg));
-                $uuid = (string) ($resp['TaxStamp']['Uuid'] ?? $resp['Complement']['TaxStamp']['Uuid'] ?? '');
-                $pacId = (string) ($resp['Id'] ?? '');
-                if ($uuid === '' || $pacId === '') throw new ErrorApi('Facturama no regresó el folio fiscal (UUID)', 502);
-                $xml = isset($resp['XmlBase64']) ? base64_decode((string) $resp['XmlBase64']) : null;
-                if (!$xml) { try { $xml = $pac->documento($pacId, 'xml'); } catch (\Throwable) { $xml = null; } }
-                Db::ejecutar('UPDATE facturas SET estado = "timbrada", uuid_sat = ?, pac_id = ?, xml = ?, fecha_timbrado = NOW() WHERE id = ?', [strtoupper($uuid), $pacId, $xml, $id]);
-                if ($r['email']) { try { $pac->enviarCorreo($pacId, $r['email']); } catch (\Throwable $e) { error_log('Factura ' . $id . ' correo: ' . $e->getMessage()); } }
-            }
+            self::timbrar($f, $emisor, $conceptos, $cfg);
         } catch (\Throwable $e) {
             // No se timbró: se borra el intento (el folio interno se puede repetir) y se avisa el motivo
             Db::ejecutar('DELETE FROM facturas WHERE id = ? AND estado = "pendiente"', [$id]);
@@ -250,6 +253,167 @@ final class Cfdi
         $f = Db::uno('SELECT * FROM facturas WHERE id = ?', [$id]);
         Bitacora::alta($req, 'facturas', $id, ['pago_id' => $pago['id'], 'uuid' => $f['uuid_sat'], 'rfc' => $r['rfc'], 'total' => $f['total'], 'origen' => $origen], (int) $pago['sucursal_id']);
         return $f;
+    }
+
+    /** Timbra una factura ya registrada como "pendiente" (en prueba, aquí; si no, con Facturama) y guarda UUID y XML */
+    private static function timbrar(array $f, array $emisor, array $conceptos, array $cfg): void
+    {
+        $id = (int) $f['id'];
+        if ($f['origen'] === 'prueba') {
+            $uuid = self::uuidPrueba();
+            $xml = self::xmlPrueba($f, $emisor, $conceptos, $uuid, $cfg);
+            Db::ejecutar('UPDATE facturas SET estado = "timbrada", uuid_sat = ?, xml = ?, fecha_timbrado = NOW() WHERE id = ?', [$uuid, $xml, $id]);
+            return;
+        }
+        $pac = self::cliente($cfg);
+        $resp = $pac->emitir(self::json($f, $emisor, $conceptos, $cfg));
+        $uuid = (string) ($resp['TaxStamp']['Uuid'] ?? $resp['Complement']['TaxStamp']['Uuid'] ?? '');
+        $pacId = (string) ($resp['Id'] ?? '');
+        if ($uuid === '' || $pacId === '') throw new ErrorApi('Facturama no regresó el folio fiscal (UUID)', 502);
+        $xml = isset($resp['XmlBase64']) ? base64_decode((string) $resp['XmlBase64']) : null;
+        if (!$xml) { try { $xml = $pac->documento($pacId, 'xml'); } catch (\Throwable) { $xml = null; } }
+        Db::ejecutar('UPDATE facturas SET estado = "timbrada", uuid_sat = ?, pac_id = ?, xml = ?, fecha_timbrado = NOW() WHERE id = ?', [strtoupper($uuid), $pacId, $xml, $id]);
+        if ($f['email_receptor']) { try { $pac->enviarCorreo($pacId, (string) $f['email_receptor']); } catch (\Throwable $e) { error_log('Factura ' . $id . ' correo: ' . $e->getMessage()); } }
+    }
+
+    /* ---------------- Factura global (público en general) ---------------- */
+
+    /** Sucursales que factura un RFC: la suya o, si es el general, todas las que no tienen RFC propio */
+    public static function sucursalesDe(array $emisor): array
+    {
+        if ($emisor['sucursal_id']) return [(int) $emisor['sucursal_id']];
+        return array_map('intval', array_column(Db::todos('SELECT s.id FROM sucursales s WHERE NOT EXISTS
+            (SELECT 1 FROM emisores_fiscales e WHERE e.activo = 1 AND e.sucursal_id = s.id)'), 'id'));
+    }
+
+    /** Global vigente de un RFC y un mes */
+    public static function globalDe(int $emisorId, string $periodo): ?array
+    {
+        return Db::uno('SELECT * FROM facturas WHERE tipo = "global" AND emisor_id = ? AND periodo = ? AND estado IN ("timbrada","cancelando","pendiente") ORDER BY id DESC LIMIT 1', [$emisorId, $periodo]);
+    }
+
+    /**
+     * Pagos de ese mes que van en la global: aprobados, de sus sucursales, sin factura a nombre de nadie y que no estén en
+     * otra global. Cada uno es un "ticket": su total con IVA desglosado. @return list<array{pago_id, recibo, base, iva, total, forma}>
+     */
+    public static function pagosParaGlobal(array $emisor, string $periodo, array $cfg): array
+    {
+        $suc = self::sucursalesDe($emisor);
+        if (!$suc) return [];
+        $in = implode(',', array_fill(0, count($suc), '?'));
+        $pagos = Db::todos("SELECT p.* FROM pagos p WHERE p.estado = 'aprobado' AND p.metodo <> 'saldo_favor' AND p.sucursal_id IN ($in)
+                              AND p.fecha >= ? AND p.fecha < DATE_ADD(?, INTERVAL 1 MONTH)
+                              AND NOT EXISTS (SELECT 1 FROM facturas f WHERE f.pago_id = p.id AND f.estado IN ('timbrada','cancelando','pendiente'))
+                              AND NOT EXISTS (SELECT 1 FROM factura_global_pagos g JOIN facturas f ON f.id = g.factura_id
+                                              WHERE g.pago_id = p.id AND f.estado IN ('timbrada','cancelando','pendiente'))
+                            ORDER BY p.fecha, p.id", [...$suc, "$periodo-01", "$periodo-01"]);
+        $out = [];
+        foreach ($pagos as $p) {
+            $c = self::conceptos((int) $p['id'], $cfg);
+            $total = array_sum(array_column($c, 'total'));
+            if ($total <= 0) continue;
+            [$base, $iva] = ($cfg['iva'] ?? 'incluido') === 'incluido' ? self::desglosar($total) : [$total, 0];
+            $out[] = ['pago_id' => (int) $p['id'], 'recibo' => $p['folio'], 'fecha' => $p['fecha'], 'base' => $base, 'iva' => $iva, 'total' => $total, 'forma' => self::formaPago($p)];
+        }
+        return $out;
+    }
+
+    /** ¿Se puede hacer la global de ese mes? null = sí; si no, el motivo */
+    public static function motivoNoGlobal(string $periodo, array $cfg): ?string
+    {
+        if (($cfg['modo'] ?? 'apagado') === 'apagado') return 'La facturación no está activa';
+        if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $periodo)) return 'Mes no válido (AAAA-MM)';
+        $actual = date('Y-m');
+        if ($periodo > $actual) return 'Ese mes todavía no llega';
+        if ($periodo === $actual && $cfg['modo'] !== 'prueba') return 'La factura global se hace cuando termina el mes';
+        return null;
+    }
+
+    /** Resumen de la global de un RFC en un mes (para la pantalla) */
+    public static function vistaGlobal(array $emisor, string $periodo, array $cfg): array
+    {
+        $g = self::globalDe((int) $emisor['id'], $periodo);
+        $pagos = $g ? [] : self::pagosParaGlobal($emisor, $periodo, $cfg);
+        $motivo = $g ? null : (self::motivoNoGlobal($periodo, $cfg) ?? (!$pagos ? 'No hay pagos sin factura en ese mes' : null));
+        $p = fn(int $c) => number_format($c / 100, 2, '.', '');
+        return ['emisor_id' => (int) $emisor['id'], 'rfc' => $emisor['rfc'], 'razon_social' => $emisor['razon_social'], 'sucursal_id' => $emisor['sucursal_id'] ? (int) $emisor['sucursal_id'] : null,
+                'periodo' => $periodo, 'factura' => $g ? self::fila($g) + ['pagos' => (int) Db::uno('SELECT COUNT(*) n FROM factura_global_pagos WHERE factura_id = ?', [$g['id']])['n']] : null,
+                'pagos' => count($pagos), 'subtotal' => $p(array_sum(array_column($pagos, 'base'))), 'iva' => $p(array_sum(array_column($pagos, 'iva'))),
+                'total' => $p(array_sum(array_column($pagos, 'total'))), 'recibos' => array_map(fn($x) => ['pago_id' => $x['pago_id'], 'recibo' => $x['recibo'], 'total' => $p($x['total'])], $pagos),
+                'se_puede' => $motivo === null, 'motivo' => $motivo];
+    }
+
+    /**
+     * Timbra la factura global del mes de un RFC. @return array la fila de facturas
+     */
+    public static function emitirGlobal(Peticion $req, int $emisorId, string $periodo): array
+    {
+        $cfg = self::config();
+        if ($m = self::motivoNoGlobal($periodo, $cfg)) throw new ErrorApi($m, $m === 'Mes no válido (AAAA-MM)' ? 422 : 409, ['campo' => 'periodo']);
+        $emisor = Db::uno('SELECT * FROM emisores_fiscales WHERE id = ? AND activo = 1', [$emisorId]);
+        if (!$emisor) throw new ErrorApi('RFC no encontrado', 404);
+        $origen = $cfg['modo'] === 'prueba' ? 'prueba' : $cfg['modo'];
+        [$id, $pagos] = Db::transaccion(function () use ($emisor, $periodo, $cfg, $origen, $req) {
+            Db::uno('SELECT id FROM emisores_fiscales WHERE id = ? FOR UPDATE', [$emisor['id']]);
+            if (self::globalDe((int) $emisor['id'], $periodo)) throw new ErrorApi('La factura global de ' . self::nombreMes($periodo) . ' ya está hecha', 409);
+            $pagos = self::pagosParaGlobal($emisor, $periodo, $cfg);
+            if (!$pagos) throw new ErrorApi('No hay pagos sin factura en ' . self::nombreMes($periodo), 409);
+            // Forma de pago: la del ticket de mayor importe (guía de llenado del SAT)
+            $mayor = $pagos[0];
+            foreach ($pagos as $x) if ($x['total'] > $mayor['total']) $mayor = $x;
+            $folio = (int) (Db::uno('SELECT MAX(folio) f FROM facturas WHERE emisor_id = ? AND serie = ? FOR UPDATE', [$emisor['id'], $cfg['serie']])['f'] ?? 0) + 1;
+            $id = Db::insertar('INSERT INTO facturas (tipo, periodo, pago_id, perfil_fiscal_id, emisor_id, estado, origen, serie, folio, rfc_receptor, nombre_receptor, regimen_receptor, cp_receptor, uso_cfdi,
+                                forma_pago, subtotal, iva, total, solicitada_en, creado_por) VALUES ("global", ?, NULL, NULL, ?, "pendiente", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "caja", ?)',
+                [$periodo, $emisor['id'], $origen, $cfg['serie'], $folio, self::PUBLICO['rfc'], self::PUBLICO['nombre'], self::PUBLICO['regimen'], $emisor['cp_expedicion'], self::PUBLICO['uso'],
+                 $mayor['forma'], Tarifas::aPesos(array_sum(array_column($pagos, 'base'))), Tarifas::aPesos(array_sum(array_column($pagos, 'iva'))),
+                 Tarifas::aPesos(array_sum(array_column($pagos, 'total'))), $req->ctx['usuario_id'] ?? null]);
+            foreach ($pagos as $x) {
+                Db::insertar('INSERT INTO factura_global_pagos (factura_id, pago_id, subtotal, iva, total, forma_pago) VALUES (?, ?, ?, ?, ?, ?)',
+                    [$id, $x['pago_id'], Tarifas::aPesos($x['base']), Tarifas::aPesos($x['iva']), Tarifas::aPesos($x['total']), $x['forma']]);
+            }
+            return [$id, $pagos];
+        });
+        // Un concepto por ticket: "Venta", clave 01010101, unidad ACT, con el folio del recibo
+        $conceptos = array_map(fn($x) => ['clave' => '01010101', 'unidad' => 'ACT', 'descripcion' => 'Venta', 'no_id' => $x['recibo'],
+                                          'total' => $x['total'], 'base' => $x['base'], 'iva' => $x['iva']], $pagos);
+        $f = Db::uno('SELECT * FROM facturas WHERE id = ?', [$id]);
+        try {
+            self::timbrar($f, $emisor, $conceptos, $cfg);
+        } catch (\Throwable $e) {
+            Db::ejecutar('DELETE FROM factura_global_pagos WHERE factura_id = ?', [$id]);
+            Db::ejecutar('DELETE FROM facturas WHERE id = ? AND estado = "pendiente"', [$id]);
+            throw $e instanceof ErrorApi ? $e : new ErrorApi('No se pudo timbrar la factura global: ' . $e->getMessage(), 502);
+        }
+        $f = Db::uno('SELECT * FROM facturas WHERE id = ?', [$id]);
+        Bitacora::alta($req, 'facturas', $id, ['tipo' => 'global', 'periodo' => $periodo, 'rfc_emisor' => $emisor['rfc'], 'pagos' => count($pagos), 'total' => $f['total'], 'origen' => $origen],
+            $emisor['sucursal_id'] ? (int) $emisor['sucursal_id'] : null);
+        return $f;
+    }
+
+    /**
+     * La revisión de cada hora: los primeros 3 días del mes hace sola la global del mes anterior de cada RFC (si está
+     * activada). El SAT pide emitirla dentro de las 24 horas siguientes al cierre. @return int cuántas hizo
+     */
+    public static function globalAutomatica(?string $hoy = null): int
+    {
+        $cfg = self::config();
+        if (($cfg['modo'] ?? 'apagado') === 'apagado' || empty($cfg['global_automatica'])) return 0;
+        $hoy ??= date('Y-m-d');
+        if ((int) substr($hoy, 8, 2) > 3) return 0;
+        $periodo = (new \DateTimeImmutable(substr($hoy, 0, 8) . '01'))->modify('-1 month')->format('Y-m');
+        $n = 0;
+        foreach (Db::todos('SELECT * FROM emisores_fiscales WHERE activo = 1') as $e) {
+            try {
+                if (self::globalDe((int) $e['id'], $periodo) || !self::pagosParaGlobal($e, $periodo, $cfg)) continue;
+                $req = new Peticion('POST', '/api/facturas/global/automatica', [], [], null, null);
+                // Para la bitácora: quien configuró la facturación (o el primer súper admin)
+                $uid = $cfg['actualizado_por'] ?? Db::uno('SELECT ur.usuario_id u FROM usuario_roles ur JOIN roles r ON r.id = ur.rol_id WHERE r.nombre = "super_admin" ORDER BY ur.usuario_id LIMIT 1')['u'] ?? null;
+                $req->ctx = ['usuario_id' => $uid ? (int) $uid : null, 'rol' => null];
+                self::emitirGlobal($req, (int) $e['id'], $periodo);
+                $n++;
+            } catch (\Throwable $ex) { error_log('Factura global automática ' . $e['rfc'] . " $periodo: " . $ex->getMessage()); }
+        }
+        return $n;
     }
 
     /** Cancela ante el SAT (o en prueba, aquí) */
@@ -308,15 +472,18 @@ final class Cfdi
     {
         $items = [];
         foreach ($conceptos as $c) {
-            $item = ['ProductCode' => $c['clave'], 'UnitCode' => $c['unidad'], 'Unit' => $c['unidad'] === 'H87' ? 'Pieza' : 'Unidad de servicio',
+            $item = ['ProductCode' => $c['clave'], 'UnitCode' => $c['unidad'], 'Unit' => ['H87' => 'Pieza', 'ACT' => 'Actividad'][$c['unidad']] ?? 'Unidad de servicio',
                      'Description' => $c['descripcion'], 'Quantity' => 1, 'UnitPrice' => $c['base'] / 100, 'Subtotal' => $c['base'] / 100,
                      'TaxObject' => $c['iva'] > 0 || ($cfg['iva'] ?? 'incluido') === 'incluido' ? '02' : '01', 'Total' => $c['total'] / 100];
+            if (!empty($c['no_id'])) $item['IdentificationNumber'] = (string) $c['no_id'];
             if ($item['TaxObject'] === '02') {
                 $item['Taxes'] = [['Name' => 'IVA', 'Rate' => 0.16, 'Base' => $c['base'] / 100, 'Total' => $c['iva'] / 100, 'IsRetention' => false]];
             }
             $items[] = $item;
         }
-        return [
+        $global = $f['tipo'] === 'global'
+            ? ['GlobalInformation' => ['Periodicity' => '04', 'Months' => substr((string) $f['periodo'], 5, 2), 'Year' => substr((string) $f['periodo'], 0, 4)]] : [];
+        return $global + [
             'NameId' => '1', 'CfdiType' => 'I', 'Currency' => 'MXN', 'Exportation' => '01',
             'Serie' => $f['serie'], 'Folio' => (string) $f['folio'], 'ExpeditionPlace' => $emisor['cp_expedicion'],
             'PaymentForm' => $f['forma_pago'], 'PaymentMethod' => 'PUE',
@@ -350,12 +517,14 @@ final class Cfdi
            . ' Serie="' . $e($f['serie']) . '" Folio="' . $e($f['folio']) . '" Fecha="' . $fecha . '" FormaPago="' . $e($f['forma_pago']) . '" MetodoPago="PUE"'
            . ' SubTotal="' . $e($f['subtotal']) . '" Moneda="MXN" Total="' . $e($f['total']) . '" TipoDeComprobante="I" Exportacion="01"'
            . ' LugarExpedicion="' . $e($emisor['cp_expedicion']) . '" NoCertificado="00000000000000000000" Sello="PRUEBA" Certificado="PRUEBA">' . "\n"
+           . ($f['tipo'] === 'global' ? '  <cfdi:InformacionGlobal Periodicidad="04" Meses="' . substr((string) $f['periodo'], 5, 2) . '" Año="' . substr((string) $f['periodo'], 0, 4) . '"/>' . "\n" : '')
            . '  <cfdi:Emisor Rfc="' . $e($emisor['rfc']) . '" Nombre="' . $e($emisor['razon_social']) . '" RegimenFiscal="' . $e($emisor['regimen_fiscal']) . '"/>' . "\n"
            . '  <cfdi:Receptor Rfc="' . $e($f['rfc_receptor']) . '" Nombre="' . $e($f['nombre_receptor']) . '" DomicilioFiscalReceptor="' . $e($f['cp_receptor'])
            . '" RegimenFiscalReceptor="' . $e($f['regimen_receptor']) . '" UsoCFDI="' . $e($f['uso_cfdi']) . '"/>' . "\n"
            . "  <cfdi:Conceptos>\n";
         foreach ($conceptos as $c) {
-            $x .= '    <cfdi:Concepto ClaveProdServ="' . $e($c['clave']) . '" Cantidad="1" ClaveUnidad="' . $e($c['unidad']) . '" Descripcion="' . $e($c['descripcion'])
+            $x .= '    <cfdi:Concepto ClaveProdServ="' . $e($c['clave']) . '"' . (!empty($c['no_id']) ? ' NoIdentificacion="' . $e($c['no_id']) . '"' : '')
+                . ' Cantidad="1" ClaveUnidad="' . $e($c['unidad']) . '" Descripcion="' . $e($c['descripcion'])
                 . '" ValorUnitario="' . $p($c['base']) . '" Importe="' . $p($c['base']) . '" ObjetoImp="' . ($incluido ? '02' : '01') . '"';
             $x .= $incluido ? ">\n      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base=\"" . $p($c['base']) . '" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="'
                 . $p($c['iva']) . "\"/></cfdi:Traslados></cfdi:Impuestos>\n    </cfdi:Concepto>\n" : "/>\n";
@@ -377,9 +546,12 @@ final class Cfdi
         $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         $em = Db::uno('SELECT * FROM emisores_fiscales WHERE id = ?', [$f['emisor_id']]) ?? [];
         $filas = '';
-        if ($f['xml'] && preg_match_all('/<cfdi:Concepto [^>]*Descripcion="([^"]*)"[^>]*ValorUnitario="([^"]*)"/', (string) $f['xml'], $m, PREG_SET_ORDER)) {
-            foreach ($m as $c) $filas .= '<tr><td>' . $c[1] . '</td><td class="n">$' . number_format((float) $c[2], 2) . '</td></tr>';
+        preg_match_all('/<cfdi:Concepto [^>]*>/', (string) $f['xml'], $tags);
+        foreach ($tags[0] as $t) {
+            $at = fn($n) => preg_match('/ ' . $n . '="([^"]*)"/', $t, $mm) ? $mm[1] : '';
+            $filas .= '<tr><td>' . $at('Descripcion') . ($at('NoIdentificacion') !== '' ? ' · recibo ' . $at('NoIdentificacion') : '') . '</td><td class="n">$' . number_format((float) $at('ValorUnitario'), 2) . '</td></tr>';
         }
+        $titulo = $f['tipo'] === 'global' ? 'Factura global ' . $e(self::nombreMes((string) $f['periodo'])) . ' · ' : 'Factura ';
         $mon = fn($v) => '$' . number_format((float) $v, 2);
         $reg = fn($c) => $e($c . ' ' . (self::REGIMENES[$c][0] ?? ''));
         $cancelada = $f['estado'] === 'cancelada' ? '<p class="cancel">CANCELADA</p>' : '';
@@ -391,7 +563,7 @@ h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:
 .aviso{background:#fff3cd;border:1px solid #e0c060;padding:8px 12px;border-radius:8px;font-weight:700;font-size:14px}.cancel{color:#c00;font-weight:900;font-size:22px}
 small{color:#555}</style></head><body><div class="marca">SIN VALIDEZ FISCAL</div>
 <p class="aviso">Modo prueba: esta factura no se envió al SAT y no tiene validez fiscal.</p>' . $cancelada . '
-<h1>Factura ' . $e($f['serie']) . '-' . $e($f['folio']) . '</h1><small>Folio fiscal (UUID): ' . $e($f['uuid_sat']) . ' · ' . $e($f['fecha_timbrado']) . '</small>
+<h1>' . $titulo . $e($f['serie']) . '-' . $e($f['folio']) . '</h1><small>Folio fiscal (UUID): ' . $e($f['uuid_sat']) . ' · ' . $e($f['fecha_timbrado']) . '</small>
 <div class="caja"><b>Emisor:</b> ' . $e($em['razon_social'] ?? '') . ' · RFC ' . $e($em['rfc'] ?? '') . '<br><small>Régimen ' . $reg($em['regimen_fiscal'] ?? '') . ' · Lugar de expedición ' . $e($em['cp_expedicion'] ?? '') . '</small></div>
 <div class="caja"><b>Receptor:</b> ' . $e($f['nombre_receptor']) . ' · RFC ' . $e($f['rfc_receptor']) . '<br><small>Régimen ' . $reg($f['regimen_receptor']) . ' · C.P. ' . $e($f['cp_receptor'])
             . ' · Uso ' . $e($f['uso_cfdi'] . ' ' . (self::USOS[$f['uso_cfdi']][0] ?? '')) . '</small></div>

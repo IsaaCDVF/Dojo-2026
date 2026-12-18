@@ -8,6 +8,8 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 ## [Sin publicar]
 
 ### Agregado
+- **Factura global al público en general.** Caja → Facturas muestra la global del mes por RFC: cuántos pagos sin factura, total e IVA, y el botón **Hacer factura global** (receptor XAXX010101000, un concepto "Venta" por recibo con su folio, InformacionGlobal mensual). Se hace **sola** el día 1 con los pagos del mes anterior (se puede apagar en Configuración → Facturación). Los pagos que ya van en la global no se facturan aparte ni se cancelan en caja; si la global se cancela, quedan libres. En modo prueba se puede hacer la del mes en curso para verla. — Kevin
+- `pruebas/factura_global.sh` (67). — Kevin
 - **Facturación electrónica (CFDI 4.0)** con Facturama (API Multiemisor). Configuración → Facturación: modo (apagado, prueba, sandbox de Facturama o de verdad), cuenta de Facturama (contraseña cifrada), RFC que factura (uno general y, si hace falta, uno por sucursal), subir su sello digital (va directo a Facturama, no se guarda), serie, IVA incluido o no objeto, clave del SAT por concepto y plazo para facturar. En caja, el recibo tiene **Facturar** (con los datos de la constancia del cliente, que se guardan para la próxima), PDF, XML y cancelar con motivo del SAT. Pestaña **Caja → Facturas** con filtros y búsqueda por RFC, nombre, recibo o UUID. En la app, el recibo de cada pago tiene **Pedir factura** y su descarga. Modo prueba: factura simulada con XML y hoja "sin validez fiscal", sin PAC ni SAT. — Kevin
 - `pruebas/facturas.sh` (104). — Kevin
 
@@ -113,6 +115,7 @@ Tipos: **Agregado** (nuevo), **Cambiado** (cambia algo que ya existía), **Corre
 - Panel: las fechas sin hora (`2026-11-28`) se mostraban un día antes. — Kevin
 
 ### Base de datos
+- `020_factura_global.sql`: tabla `factura_global_pagos`; `facturas` suma `tipo` y `periodo`, y `pago_id`/`perfil_fiscal_id` aceptan NULL; `facturacion_config` suma `global_automatica`. Para una base que ya existe: `parches/2026-12-08_factura_global.sql` (**obligatorio**, después del de facturación; se puede correr dos veces). — Kevin
 - `019_facturacion.sql` y semilla `006_facturacion.sql`: tablas `facturacion_config` y `emisores_fiscales`; `conceptos` suma `clave_sat` y `unidad_sat`; `perfiles_fiscales` suma `email`; `facturas` suma folio, copia de los datos del cliente, totales, XML, origen y cancelación, y `pago_id` deja de ser único (para refacturar). Permisos nuevos `facturacion.configurar` y `facturas.cancelar`. Para una base que ya existe: `parches/2026-12-08_facturacion.sql` y luego `semillas/006_facturacion.sql` (**obligatorios**; se pueden correr dos veces). — Kevin
 - `018_cobro_automatico.sql`: tablas `cobros_automaticos` y `cobros_automaticos_cobros`; `pagos_en_linea.canal` suma `automatico`. Para una base que ya existe: `parches/2026-12-07_cobro_automatico.sql` (**obligatorio**; se puede correr dos veces). — Kevin
 - Semilla `005_reportes.sql`: permiso `reportes.ver` (súper admin y admin de sucursal). Para una base que ya existe: `parches/2026-11-27_reportes.sql` (**obligatorio** para ver Reportes; se puede correr dos veces). — Kevin

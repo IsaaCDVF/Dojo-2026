@@ -44,6 +44,7 @@ final class FacturacionControlador
             if (!preg_match('/^\d{8}$/', $k)) throw new ErrorApi('La clave de producto o servicio del SAT son 8 números', 422, ['campo' => 'clave_sat']);
             $set['clave_sat'] = $k; $log['clave_sat'] = $k;
         }
+        if (array_key_exists('global_automatica', $c)) { $set['global_automatica'] = $c['global_automatica'] ? 1 : 0; $log['global_automatica'] = (bool) $c['global_automatica']; }
         if (array_key_exists('permitir_app', $c)) { $set['permitir_app'] = $c['permitir_app'] ? 1 : 0; $log['permitir_app'] = (bool) $c['permitir_app']; }
         if (array_key_exists('plazo_dias', $c)) {
             $d = (int) $c['plazo_dias'];
@@ -178,6 +179,7 @@ final class FacturacionControlador
         return [
             'modo' => $c['modo'], 'usuario' => $c['usuario'], 'tiene_password' => (bool) $pass, 'password_ilegible' => !empty($c['password_cifrado']) && !$pass,
             'serie' => $c['serie'], 'iva' => $c['iva'], 'clave_sat' => $c['clave_sat'], 'permitir_app' => (bool) $c['permitir_app'], 'plazo_dias' => (int) $c['plazo_dias'],
+            'global_automatica' => (bool) ($c['global_automatica'] ?? false),
             'actualizado' => $c['actualizado'],
             'emisores' => Db::todos('SELECT e.*, s.nombre sucursal FROM emisores_fiscales e LEFT JOIN sucursales s ON s.id = e.sucursal_id ORDER BY e.activo DESC, e.sucursal_id IS NOT NULL, s.nombre'),
             'conceptos' => Db::todos('SELECT id, nombre, tipo, clave_sat, unidad_sat FROM conceptos ORDER BY id'),

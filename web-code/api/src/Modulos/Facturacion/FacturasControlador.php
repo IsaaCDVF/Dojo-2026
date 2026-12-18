@@ -22,21 +22,51 @@ final class FacturasControlador
         $hasta = (string) ($req->query['hasta'] ?? date('Y-m-d'));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta)) throw new ErrorApi('Fechas no válidas', 422);
         $w = ['f.creado >= ?', 'f.creado < DATE_ADD(?, INTERVAL 1 DAY)', 'f.estado <> "pendiente"']; $p = [$desde, $hasta];
-        if ($suc) { $w[] = 'pg.sucursal_id = ?'; $p[] = $suc; }
+        // La global de un RFC general (todas las sucursales) solo la ve quien ve todas
+        if ($suc) { $w[] = '(pg.sucursal_id = ? OR (f.tipo = "global" AND e.sucursal_id = ?))'; array_push($p, $suc, $suc); }
         $estado = (string) ($req->query['estado'] ?? '');
         if ($estado === 'vigentes') $w[] = 'f.estado IN ("timbrada","cancelando")';
         elseif ($estado === 'canceladas') $w[] = 'f.estado = "cancelada"';
         $q = trim((string) ($req->query['q'] ?? ''));
-        if ($q !== '') { $w[] = '(f.rfc_receptor LIKE ? OR f.nombre_receptor LIKE ? OR pg.folio LIKE ? OR f.uuid_sat LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%", "$q%"); }
-        $filas = Db::todos('SELECT f.id, f.pago_id, f.estado, f.origen, f.serie, f.folio, f.uuid_sat, f.rfc_receptor, f.nombre_receptor, f.uso_cfdi, f.forma_pago,
+        if ($q !== '') {
+            $w[] = '(f.rfc_receptor LIKE ? OR f.nombre_receptor LIKE ? OR pg.folio LIKE ? OR f.uuid_sat LIKE ?
+                     OR EXISTS (SELECT 1 FROM factura_global_pagos g JOIN pagos gp ON gp.id = g.pago_id WHERE g.factura_id = f.id AND gp.folio LIKE ?))';
+            array_push($p, "%$q%", "%$q%", "%$q%", "$q%", "%$q%");
+        }
+        $filas = Db::todos('SELECT f.id, f.tipo, f.periodo, f.pago_id, f.estado, f.origen, f.serie, f.folio, f.uuid_sat, f.rfc_receptor, f.nombre_receptor, f.uso_cfdi, f.forma_pago,
                                    f.subtotal, f.iva, f.total, f.solicitada_en, f.creado, f.fecha_timbrado, f.cancelada, f.motivo_cancelacion,
-                                   pg.folio recibo, s.nombre sucursal, e.rfc rfc_emisor
-                            FROM facturas f JOIN pagos pg ON pg.id = f.pago_id JOIN sucursales s ON s.id = pg.sucursal_id
-                            LEFT JOIN emisores_fiscales e ON e.id = f.emisor_id
+                                   pg.folio recibo, COALESCE(s.nombre, se.nombre) sucursal, e.rfc rfc_emisor,
+                                   IF(f.tipo = "global", (SELECT COUNT(*) FROM factura_global_pagos g WHERE g.factura_id = f.id), NULL) pagos
+                            FROM facturas f LEFT JOIN pagos pg ON pg.id = f.pago_id LEFT JOIN sucursales s ON s.id = pg.sucursal_id
+                            LEFT JOIN emisores_fiscales e ON e.id = f.emisor_id LEFT JOIN sucursales se ON se.id = e.sucursal_id
                             WHERE ' . implode(' AND ', $w) . ' ORDER BY f.creado DESC, f.id DESC LIMIT 500', $p);
         $vig = array_filter($filas, fn($f) => $f['estado'] !== 'cancelada');
         Respuesta::ok(['modo' => Cfdi::modo(), 'resumen' => ['facturas' => count($vig), 'total' => number_format(array_sum(array_map(fn($f) => (float) $f['total'], $vig)), 2, '.', ''),
                        'canceladas' => count($filas) - count($vig)], 'facturas' => array_map([Cfdi::class, 'fila'], $filas)]);
+    }
+
+    /** GET /api/facturas/global?periodo=AAAA-MM (por omisión, el mes pasado) — la global de cada RFC que le toca ver */
+    public function verGlobal(Peticion $req): void
+    {
+        $cfg = Cfdi::config();
+        $periodo = (string) ($req->query['periodo'] ?? (new \DateTimeImmutable('first day of last month'))->format('Y-m'));
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodo)) throw new ErrorApi('Mes no válido (AAAA-MM)', 422, ['campo' => 'periodo']);
+        $suc = Permiso::sucursalDe($req);
+        $emisores = Db::todos('SELECT * FROM emisores_fiscales WHERE activo = 1' . ($suc ? ' AND sucursal_id = ' . (int) $suc : '') . ' ORDER BY sucursal_id IS NOT NULL, id');
+        $anterior = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
+        Respuesta::ok(['modo' => $cfg['modo'], 'periodo' => $periodo, 'mes' => Cfdi::nombreMes($periodo), 'automatica' => (bool) ($cfg['global_automatica'] ?? false),
+                       'mes_anterior' => $anterior, 'emisores' => $cfg['modo'] === 'apagado' ? [] : array_map(fn($e) => Cfdi::vistaGlobal($e, $periodo, $cfg), $emisores)]);
+    }
+
+    /** POST /api/facturas/global {periodo, emisor_id} */
+    public function emitirGlobal(Peticion $req): void
+    {
+        $e = Db::uno('SELECT * FROM emisores_fiscales WHERE id = ?', [(int) ($req->cuerpo['emisor_id'] ?? 0)]);
+        if (!$e) throw new ErrorApi('RFC no encontrado', 404);
+        $suc = Permiso::sucursalDe($req);
+        if ($suc && (int) $e['sucursal_id'] !== $suc) throw new ErrorApi('Esa factura global abarca otras sucursales: la hace quien ve todas', 403);
+        $f = Cfdi::emitirGlobal($req, (int) $e['id'], (string) ($req->cuerpo['periodo'] ?? ''));
+        Respuesta::ok(Cfdi::fila($f) + ['pagos' => (int) Db::uno('SELECT COUNT(*) n FROM factura_global_pagos WHERE factura_id = ?', [$f['id']])['n']], 201);
     }
 
     /** GET /api/facturas/pago/{id} — lo que hace falta para facturar ese recibo (o su factura si ya tiene) */
@@ -158,10 +188,12 @@ final class FacturasControlador
 
     private function factura(Peticion $req, int $id): array
     {
-        $f = Db::uno('SELECT f.*, p.sucursal_id FROM facturas f JOIN pagos p ON p.id = f.pago_id WHERE f.id = ? AND f.estado <> "pendiente"', [$id]);
+        $f = Db::uno('SELECT f.*, COALESCE(p.sucursal_id, e.sucursal_id) suc FROM facturas f LEFT JOIN pagos p ON p.id = f.pago_id
+                      LEFT JOIN emisores_fiscales e ON e.id = f.emisor_id WHERE f.id = ? AND f.estado <> "pendiente"', [$id]);
         if (!$f) throw new ErrorApi('Factura no encontrada', 404);
-        Permiso::exigirSucursal($req, (int) $f['sucursal_id']);
-        unset($f['sucursal_id']);
+        if ($f['suc'] !== null) Permiso::exigirSucursal($req, (int) $f['suc']);
+        elseif (Permiso::sucursalDe($req)) throw new ErrorApi('Esa factura global abarca todas las sucursales', 403);
+        unset($f['suc']);
         return $f;
     }
 

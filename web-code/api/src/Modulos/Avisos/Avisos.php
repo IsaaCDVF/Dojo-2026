@@ -64,6 +64,8 @@ final class Avisos
             $n = ['pago_por_vencer' => 0, 'pago_vencido' => 0, 'ausencia' => 0, 'examen_autorizado' => 0];
             // Primero los cobros automáticos con tarjeta: así no se avisa "por vencer" algo que se acaba de cobrar
             $n['cobro_automatico'] = \Dojo\Modulos\Pagos\Pasarela\CobroAutomatico::sincronizar()['cobros'];
+            // Los primeros días del mes, la factura global del mes anterior (si está activada)
+            try { $n['factura_global'] = \Dojo\Modulos\Facturacion\Cfdi::globalAutomatica(); } catch (\Throwable $e) { error_log('Factura global: ' . $e->getMessage()); }
             self::pagos($n);
             self::ausencias($n);
             self::examenes($n);
