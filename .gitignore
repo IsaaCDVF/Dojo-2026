@@ -2,6 +2,9 @@
 .env
 web-code/api/.env
 
+# Marca de servidor de producción: init.sh no carga los datos de demostración
+database-code/PRODUCCION
+
 # Datos de MySQL: viven en la compu, solo se sube la carpeta vacía
 database-data/*
 !database-data/.gitkeep

@@ -257,6 +257,17 @@ Clases `Facturacion\Cfdi` (reglas), `Facturacion\Facturama` (cliente de la API M
 
 Reglas: una factura vigente por pago (cancelada → se puede volver a facturar, con el folio siguiente). Solo pagos aprobados, no pagados con saldo a favor, dentro de `plazo_dias`. Conceptos = líneas del recibo al precio cobrado (sin las de 100 % de descuento); con IVA incluido el total no cambia y se desglosa base + 16 % por concepto. Forma de pago: efectivo 01, transferencia 03, Mercado Pago según el medio (04 crédito, 28 débito, 01 OXXO, 03 SPEI, 31 otro). Validaciones: RFC, régimen según persona o empresa, uso (G03/G01 no van con régimen 605/616: S01), C.P. de 5 dígitos, sin "S.A. de C.V.", sin público en general. Un pago con factura vigente no se puede cancelar en caja (primero la factura).
 
+## Endpoints · Factura global (público en general)
+
+Los pagos del mes que nadie facturó a su nombre van en una sola factura por RFC: receptor `XAXX010101000` "PUBLICO EN GENERAL", régimen 616, uso S01, C.P. = el de expedición, con `InformacionGlobal` (periodicidad 04 mensual, mes y año). Cada pago es un concepto: clave 01010101, unidad ACT, "Venta", `NoIdentificacion` = folio del recibo, con su IVA. Forma de pago: la del pago de mayor importe. Tabla `factura_global_pagos` (qué pagos ampara); en `facturas`, `tipo = global`, `periodo` y `pago_id` NULL.
+
+| Método | Ruta | Permiso | Qué hace |
+|---|---|---|---|
+| GET | /facturas/global | facturas.ver | `?periodo=AAAA-MM` (por omisión el mes pasado) → `{modo, periodo, mes, automatica, mes_anterior, emisores: [{emisor_id, rfc, sucursal_id, factura\|null, pagos, subtotal, iva, total, recibos, se_puede, motivo}]}`. Recepción y admin de sucursal solo ven el RFC propio de su sucursal |
+| POST | /facturas/global | facturas.emitir | `{periodo, emisor_id}` → 201. Solo meses cerrados (en modo prueba también el mes en curso). Ya hecha → 409; sin pagos → 409; el RFC general solo lo hace quien ve todas las sucursales (403) |
+
+Reglas: un pago que va en una global vigente ya no se factura a nombre de nadie ni se cancela en caja; si la global se cancela, sus pagos quedan libres. Con `global_automatica` (Configuración → Facturación, activado por omisión), la revisión de cada hora hace sola, los días 1 a 3, la global del mes anterior de cada RFC (el SAT pide emitirla dentro de las 24 horas siguientes al cierre). `GET /facturas` trae `tipo`, `periodo` y `pagos` en las globales y busca también por los recibos que incluyen.
+
 ## Endpoints · Avisos automáticos (WhatsApp en 1 toque y notificaciones en la app)
 
 `Avisos::revisar()` arma los avisos y los guarda en `notificaciones` (una fila por canal). Cada uno lleva una `clave` única (`vc:{responsable}:{mes más viejo}`, `pv:{responsable}:{mes}:{días}`, `au:{alumno}:{última fecha}:{persona}`, `ex:{solicitud}:{persona}`), así nunca se repite. Eventos: `pago_por_vencer` (`dias_aviso_pago`), `pago_vencido`, `ausencia` (`dias_sin_asistir`; cuenta desde la última asistencia o desde la inscripción) y `examen_autorizado`. Canal `app`: solo si la persona tiene cuenta (va a la campanita y por Web Push si hay celular suscrito). Canal `whatsapp`: solo si tiene teléfono; lo manda recepción. Las ausencias y exámenes también le llegan al alumno en su app.

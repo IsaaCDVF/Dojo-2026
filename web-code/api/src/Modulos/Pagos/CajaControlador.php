@@ -147,6 +147,9 @@ final class CajaControlador
         if ($fac = \Dojo\Modulos\Facturacion\Cfdi::dePago((int) $p['id'])) {
             throw new ErrorApi('Este pago tiene factura (' . $fac['serie'] . '-' . $fac['folio'] . '): primero cancela la factura', 409);
         }
+        if ($g = \Dojo\Modulos\Facturacion\Cfdi::enGlobal((int) $p['id'])) {
+            throw new ErrorApi('Este pago va en la factura global ' . $g['serie'] . '-' . $g['folio'] . ': primero cancela esa factura', 409);
+        }
         Db::transaccion(function () use ($req, $p, $motivo) {
             Db::ejecutar('UPDATE pagos SET estado = "reembolsado" WHERE id = ?', [$p['id']]);
             Db::ejecutar('UPDATE solicitudes_examen SET pago_detalle_id = NULL WHERE pago_detalle_id IN (SELECT id FROM pago_detalles WHERE pago_id = ?)', [$p['id']]);

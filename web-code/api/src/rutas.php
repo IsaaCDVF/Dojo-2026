@@ -152,6 +152,8 @@ $router->put('/api/facturacion/emisores/{id}',            [FacturacionControlado
 $router->post('/api/facturacion/emisores/{id}/csd',       [FacturacionControlador::class, 'subirCsd'],     'facturacion.configurar');
 $router->get('/api/facturas',                             [FacturasControlador::class, 'listar'],          'facturas.ver');
 $router->post('/api/facturas',                            [FacturasControlador::class, 'emitir'],          'facturas.emitir');
+$router->get('/api/facturas/global',                      [FacturasControlador::class, 'verGlobal'],       'facturas.ver');
+$router->post('/api/facturas/global',                     [FacturasControlador::class, 'emitirGlobal'],    'facturas.emitir');
 $router->get('/api/facturas/pago/{id}',                   [FacturasControlador::class, 'dePago'],          'facturas.ver');
 $router->get('/api/facturas/{id}/{formato:texto}',        [FacturasControlador::class, 'documento'],       'facturas.ver');
 $router->post('/api/facturas/{id}/cancelar',              [FacturasControlador::class, 'cancelar'],        'facturas.cancelar');

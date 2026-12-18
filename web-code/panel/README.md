@@ -29,7 +29,7 @@ La cámara del navegador solo funciona en páginas **https**. `npm run celular` 
    ipconfig             # "Dirección IPv4" del Wi-Fi, p. ej. 192.168.1.70
    ```
 3. En el celular, conectado al **mismo Wi-Fi**: abrir `https://192.168.1.70:5173`, aceptar el aviso del certificado
-   ("Avanzado → Continuar") y entrar con `tableta.centro@dojoos.mx`. Permitir la cámara.
+   ("Avanzado → Continuar") y entrar con `tableta.centro@dojoos.mx` (solo existe en la base de demostración). Permitir la cámara.
 
 La cuenta de la tableta entra directo a la pantalla de asistencia. También sirve un lector de códigos USB o Bluetooth:
 escribe el código y un Enter, la pantalla lo toma sin tocar nada. Para quitar el puente:

@@ -29,7 +29,7 @@ export default function Facturacion() {
   useEffect(() => {
     if (!d) return;
     setCuenta((x) => ({ ...x, usuario: d.usuario || '' }));
-    setOpc({ serie: d.serie, iva: d.iva, clave_sat: d.clave_sat, plazo_dias: d.plazo_dias, permitir_app: d.permitir_app,
+    setOpc({ serie: d.serie, iva: d.iva, clave_sat: d.clave_sat, plazo_dias: d.plazo_dias, permitir_app: d.permitir_app, global_automatica: d.global_automatica,
              conceptos: d.conceptos.map((c) => ({ id: c.id, nombre: c.nombre, tipo: c.tipo, clave_sat: c.clave_sat || '', unidad_sat: c.unidad_sat || '' })) });
   }, [d]);
 
@@ -125,6 +125,10 @@ export default function Facturacion() {
               <input type="checkbox" checked={opc.permitir_app} onChange={(e) => setOpc({ ...opc, permitir_app: e.target.checked })} className="size-4 accent-[var(--color-action)]" />
               Los papás pueden pedir su factura desde la app
             </label>
+            <label className="flex items-center gap-2 mt-2 text-[14px] cursor-pointer">
+              <input type="checkbox" checked={opc.global_automatica} onChange={(e) => setOpc({ ...opc, global_automatica: e.target.checked })} className="size-4 accent-[var(--color-action)]" />
+              Hacer sola la factura global (público en general) el día 1 de cada mes
+            </label>
             <div className="mt-4 rounded-[12px] border border-line overflow-hidden">
               <div className="grid grid-cols-[1fr_150px_110px] gap-3 px-4 py-2 bg-inset etiqueta"><span>Concepto</span><span>Clave del SAT</span><span>Unidad</span></div>
               {opc.conceptos.map((c, i) => (
@@ -141,7 +145,7 @@ export default function Facturacion() {
             </div>
             {err.conceptos && <p className="text-[13px] text-danger mt-2">{err.conceptos}</p>}
             <Boton className="mt-4" icono={Check} cargando={guardando === 'opc'}
-              onClick={() => guardar({ serie: opc.serie, iva: opc.iva, clave_sat: opc.clave_sat, plazo_dias: Number(opc.plazo_dias), permitir_app: opc.permitir_app,
+              onClick={() => guardar({ serie: opc.serie, iva: opc.iva, clave_sat: opc.clave_sat, plazo_dias: Number(opc.plazo_dias), permitir_app: opc.permitir_app, global_automatica: opc.global_automatica,
                 conceptos: opc.conceptos.map(({ id, clave_sat, unidad_sat }) => ({ id, clave_sat, unidad_sat })) }, 'opc')}>Guardar</Boton>
           </Tarjeta>
 
