@@ -1,5 +1,5 @@
 # Imagen "dojo-api": PHP 8.3-FPM con la API ya incluida.
-# Construir desde la RAIZ del repo:  docker build -f docker/api/Dockerfile -t USUARIO/dojo-api .
+# Construir desde la RAIZ del repo:  docker build -f docker/api/Dockerfile -t USUARIO/dojo2026:api_v1.0.0 .
 # PHP-FPM no habla HTTP (habla FastCGI en el 9000): siempre va detras de la imagen dojo-web (Nginx).
 FROM php:8.3-fpm-alpine
 

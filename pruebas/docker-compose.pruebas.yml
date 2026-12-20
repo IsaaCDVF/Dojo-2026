@@ -1,0 +1,79 @@
+# Stack DESECHABLE para correr todas las pruebas (pruebas/*.sh) sin tocar tu base de desarrollo.
+#
+# Por que existe: las pruebas crean alumnos, precios, usuarios, etc. Si las corres contra tu stack normal
+# (docker compose up) esos datos se quedan en la base que ves en TablePlus y en el panel.
+# Aqui la base vive en memoria (tmpfs), no publica ningun puerto y todo se destruye al terminar.
+# Se puede usar al mismo tiempo que el stack normal: no comparten nombres, red ni volumenes.
+#
+# Un solo comando, desde la raiz del proyecto (el codigo de salida es 0 solo si pasan todas):
+#   docker compose -f pruebas/docker-compose.pruebas.yml up --build --abort-on-container-exit --exit-code-from pruebas
+#   docker compose -f pruebas/docker-compose.pruebas.yml down -v        <- limpiar al terminar
+#
+# Una sola prueba (ej. la de la app movil):
+#   PRUEBA=app.sh docker compose -f pruebas/docker-compose.pruebas.yml up --build --abort-on-container-exit --exit-code-from pruebas
+#   (en PowerShell:  $env:PRUEBA="app.sh"; docker compose -f ... ; Remove-Item Env:PRUEBA)
+name: dojo-pruebas
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: pruebas
+      MYSQL_DATABASE: dojo
+      MYSQL_USER: dojo
+      MYSQL_PASSWORD: pruebas
+      TZ: America/Mexico_City
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    tmpfs:
+      - /var/lib/mysql          # memoria: se pierde al apagar, siempre arranca limpia
+    volumes:
+      - ../database-code:/dojo-db:ro
+      - ../database-code/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      # TCP (127.0.0.1): durante la carga inicial MySQL solo escucha por socket y todavia no esta listo
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -ppruebas --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      TZ: America/Mexico_City
+      APP_TZ: America/Mexico_City
+      APP_DEBUG: "1"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: dojo
+      DB_USER: dojo
+      DB_PASS: pruebas
+    volumes:
+      - ../web-code/api:/var/www/web-code/api
+      # fotos, llaves de cifrado y facturas de las pruebas viven en memoria, no en tu carpeta almacen/
+      - type: tmpfs
+        target: /var/www/web-code/api/almacen
+        tmpfs: { mode: 0777 }
+    depends_on:
+      db: { condition: service_healthy }
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ../nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../web-code:/var/www/web-code:ro
+      - ../app-code:/var/www/app-code:ro
+    depends_on: [api]
+
+  pruebas:
+    image: php:8.3-cli-alpine     # las pruebas usan bash, curl, php (para leer JSON) y date de GNU
+    environment:
+      TZ: America/Mexico_City
+      PRUEBA: ${PRUEBA:-}
+    volumes:
+      - ./:/pruebas:ro
+    working_dir: /pruebas
+    command: sh -c "apk add --no-cache bash curl coreutils tzdata >/dev/null && bash /pruebas/todas.sh http://nginx"
+    depends_on: [nginx]

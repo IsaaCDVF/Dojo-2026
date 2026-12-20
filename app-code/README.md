@@ -39,3 +39,15 @@ npm run build        # genera dist/ (se sube al repo: git add -A -f app-code/dis
 ```
 
 Para probar desde el celular sigue los mismos pasos de `web-code/panel/README.md` (portproxy de Windows) cambiando el puerto 5173 por **5174**.
+
+## Probar con Docker (sin instalar Node)
+
+```bash
+docker compose up -d                         # panel y app en http://localhost:8080  (app: /app/)
+docker compose exec -T db sh /dojo-db/parches/aplicar_parches.sh   # SOLO si tu base es anterior a las ultimas migraciones (da error 500 por tablas que faltan)
+./pruebas/todas.sh http://localhost:8080     # o, sin tocar tu base: docker compose -f pruebas/docker-compose.pruebas.yml up --build --abort-on-container-exit --exit-code-from pruebas
+```
+
+- **PC**: `http://localhost:8080/app/`. Entra con una cuenta de la app (recepción da el acceso en la ficha del alumno → *App Dojo OS*; el usuario es la matrícula o el teléfono del responsable). `app-code/dist` lo sirve Nginx directo desde tu carpeta: si cambias el código, `npm run build` y recarga (Nginx manda `no-cache`, no hay que borrar la caché).
+- **Celular en el mismo Wi-Fi**: `http://IP-DE-TU-PC:8080/app/` (abre el puerto 8080 en el firewall de Windows). Por ser http no se puede instalar ni recibir notificaciones push.
+- **Celular con https (instalar la app, push, Mercado Pago)**: `docker compose --profile tunel up -d tunel` y `docker compose logs tunel` muestra una dirección `https://….trycloudflare.com`. Apágalo con `docker compose stop tunel`; mientras esté prendido cualquiera con la dirección ve tu panel (cambia antes la contraseña de `admin@dojoos.mx`). Esa misma dirección se escribe en el panel → Configuración → Pagos en línea → *Dirección pública*.
