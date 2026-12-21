@@ -10,7 +10,8 @@ name: dojo
 
 services:
   db:
-    image: ${DOCKERHUB_USER:?Falta DOCKERHUB_USER en el archivo .env}/dojo-db:${DOJO_VERSION:-latest}
+  #linea que llama al usuario, despues al repositorio y por ultimo a la version de la db
+    image: ${DOCKERHUB_USER:?Falta DOCKERHUB_USER en el archivo .env}/dojo2026:${DOJO_VERSION_DB}
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?Falta DB_ROOT_PASS en el archivo .env}
@@ -33,7 +34,8 @@ services:
       start_period: 30s
 
   api:
-    image: ${DOCKERHUB_USER}/dojo-api:${DOJO_VERSION:-latest}
+  #linea que llama al usuario, despues al repositorio y por ultimo a la version de la api
+    image: ${DOCKERHUB_USER}/dojo2026:${DOJO_VERSION_API}
     restart: unless-stopped
     environment:
       TZ: ${APP_TZ:-America/Mexico_City}
@@ -51,7 +53,8 @@ services:
         condition: service_healthy
 
   web:
-    image: ${DOCKERHUB_USER}/dojo-web:${DOJO_VERSION:-latest}
+  #linea que llama al usuario, despues al repositorio y por ultimo a la version de la web
+    image: ${DOCKERHUB_USER}/dojo2026:${DOJO_VERSION_WEB}
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-8080}:80"

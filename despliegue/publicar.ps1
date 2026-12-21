@@ -1,8 +1,13 @@
-# Construye las 3 imagenes de Dojo OS (dojo-api, dojo-web, dojo-db) y las sube a Docker Hub.
+# Construye las 3 imagenes de Dojo OS (api, web, db) y las sube a Docker Hub.
+#
+# CAMBIO: las tres imagenes van en UN solo repositorio (USUARIO/dojo2026) y se distinguen por la etiqueta:
+#   USUARIO/dojo2026:api_<version>   USUARIO/dojo2026:web_<version>   USUARIO/dojo2026:db_<version>
+# Asi coincide con despliegue/docker-compose.yml y con DOJO_VERSION_API/WEB/DB del .env (antes subia a tres
+# repositorios distintos, dojo-api/dojo-web/dojo-db, que el compose ya no usa).
 # Ejecutar desde cualquier carpeta, con Docker Desktop abierto y "docker login" hecho.
 #
-#   .\despliegue\publicar.ps1 -Usuario mi_usuario                       # sube latest (amd64 + arm64)
-#   .\despliegue\publicar.ps1 -Usuario mi_usuario -Version 1.0.0        # sube 1.0.0 y tambien latest
+#   .\despliegue\publicar.ps1 -Usuario mi_usuario                       # sube api_latest, web_latest, db_latest (amd64 + arm64)
+#   .\despliegue\publicar.ps1 -Usuario mi_usuario -Version v1.0.0       # sube api_v1.0.0... y tambien api_latest...
 #   .\despliegue\publicar.ps1 -Usuario mi_usuario -Plataformas linux/amd64   # solo PC/servidores Intel-AMD
 #   .\despliegue\publicar.ps1 -Usuario local -SoloConstruir             # solo construye, no sube nada
 
@@ -27,17 +32,17 @@ if (-not $SoloConstruir) {
 }
 
 foreach ($s in $servicios) {
-    $imagen = "$Usuario/dojo-$s"
-    $etiquetas = @("-t", "${imagen}:$Version")
-    if ($Version -ne "latest") { $etiquetas += @("-t", "${imagen}:latest") }
+    $imagen = "$Usuario/dojo2026"
+    $etiquetas = @("-t", "${imagen}:${s}_$Version")
+    if ($Version -ne "latest") { $etiquetas += @("-t", "${imagen}:${s}_latest") }
 
-    Write-Host "== $imagen ($Version) ==" -ForegroundColor Cyan
+    Write-Host "== ${imagen}:${s}_$Version ==" -ForegroundColor Cyan
     if ($SoloConstruir) {
         docker build -f "docker/$s/Dockerfile" @etiquetas .
     } else {
         docker buildx build --platform $Plataformas -f "docker/$s/Dockerfile" @etiquetas --push .
     }
-    if ($LASTEXITCODE -ne 0) { throw "Fallo la imagen dojo-$s" }
+    if ($LASTEXITCODE -ne 0) { throw "Fallo la imagen $s" }
 }
 
 Write-Host "Listo." -ForegroundColor Green

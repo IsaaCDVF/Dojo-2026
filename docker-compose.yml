@@ -40,9 +40,35 @@ services:
     image: nginx:1.27-alpine
     container_name: dojo_nginx
     restart: unless-stopped
-    ports: ["8080:80"] #puerto desplegado para visualizacion de contenido
+    # CAMBIO: el puerto ahora se puede cambiar con HTTP_PORT en el .env (por defecto sigue siendo 8080).
+    # Escucha en todas las interfaces a proposito: asi el celular, en el mismo Wi-Fi, abre http://IP-DE-TU-PC:8080/app/
+    ports: ["${HTTP_PORT:-8080}:80"] #puerto desplegado para visualizacion de contenido
     volumes: #volumenes montados para visualizar las interfaces
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./web-code:/var/www/web-code:ro
       - ./app-code:/var/www/app-code:ro
     depends_on: [api] #Dependencia del servicio, en este caso depende de la API
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # NUEVO · OPCIONAL: direccion https publica para probar la app en el celular de verdad.
+  # No arranca con "docker compose up" normal: hay que pedirlo con el perfil "tunel".
+  #
+  #   docker compose --profile tunel up -d tunel
+  #   docker compose logs tunel          -> busca la linea  https://algo-raro.trycloudflare.com
+  #   docker compose stop tunel          -> cerrar la puerta (la direccion cambia en cada arranque)
+  #
+  # Para que sirve (por que no basta http://IP:8080 desde el celular):
+  #  - instalar la app en la pantalla de inicio, las notificaciones push y la camara solo funcionan con https
+  #    (o en localhost); un certificado "autofirmado" no sirve para el service worker.
+  #  - Mercado Pago necesita una direccion https publica para avisar de los pagos (webhook) y para volver a la app.
+  #    Esa misma direccion se escribe en el panel: Configuracion > Pagos en linea > Direccion publica.
+  #
+  # CUIDADO: mientras este encendido, CUALQUIERA con la direccion puede abrir tu panel. Las semillas traen
+  # admin@dojoos.mx con contrasena Dojo2026!: cambiala (Mi perfil) antes de abrirlo y apagalo al terminar.
+  # ---------------------------------------------------------------------------------------------------------------
+  tunel:
+    profiles: ["tunel"]
+    image: cloudflare/cloudflared:latest
+    container_name: dojo_tunel
+    command: tunnel --no-autoupdate --url http://nginx:80
+    depends_on: [nginx]
