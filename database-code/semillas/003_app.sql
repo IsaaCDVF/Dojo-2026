@@ -1,4 +1,4 @@
--- Dojo OS · app móvil · insignias por grado y accesorios del avatar (Taekwondo de la demo)
+-- Dojo OS · app móvil · días de sesión, insignias por grado y accesorios del avatar (Taekwondo, de 002_taekwondo.sql)
 USE dojo;
 SET NAMES utf8mb4;
 
